@@ -3,57 +3,67 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#111">
+        <link rel="icon" href="icon/128.png">
         <link rel="stylesheet" href="index.css">
         <title>gametime-player</title>
     </head>
     <body>
-        <div class="draghint hidden screen" id="draghint">
-            <input type="file" id="chooser" class="chooser"/>
-            <div class="dragtext">
+        <input type="file" id="chooser" class="chooser">
+        <input type="file" id="savechooser" class="chooser">
+
+        <div id="draghint" class="screen draghint hidden">
+            <div class="dropzone">
                 <h1>drag a game here to play</h1>
+                <p>or click to choose a file</p>
+                <p id="formats" class="formats"></p>
             </div>
         </div>
-        <div id="loading" class="message screen"><h1>loading ...</h1></div>
-        <div id="error" class="message hidden screen">
-            <h1>error!</h1>
-            <div id="clear-save" class="hidden">
-                <p>This could be caused by a corrupted save file. This button
-                will allow you to reset your save. Sadly you will not be able to
-                recover it.</p>
-                <button onclick="removeSave(); reset()">Delete save for this game</button>
+
+        <div id="loading" class="screen center"><p>loading…</p></div>
+
+        <div id="error" class="screen center hidden">
+            <div class="panel">
+                <h1>something went wrong</h1>
+                <p id="error-message"></p>
+                <div id="clear-save" class="hidden">
+                    <p>A corrupted save can cause this. Deleting it might help, but it can't be recovered.</p>
+                    <button id="delete-and-retry">delete save and retry</button>
+                </div>
+                <button id="try-another">try another game</button>
             </div>
         </div>
-        <div id="overlay" class="overlay"></div>
-        <div class="menu hidden screen" id="menu">
-            <input type="file" id="savechooser" class="chooser"/>
-            <div class="options">
-                <h1>Your game is paused.</h1>
-                <button onclick="resume()">resume</button>
-                <button onclick="reset()">reset</button>
-                <button onclick="save()">save game</button>
-                <button onclick="load()">load save</button>
-                <button onclick="removeSave(); reset()">delete save</button>
-                <button id="mute" onclick="mute()">mute</button>
-            </div>
-            <div>
-                <h1>Controls:</h1>
-                <div>A button = A key</div>
-                <div>B button = B key</div>
-                <div>X button = X key</div>
-                <div>Y button = Y key</div>
-                <div>L button = L key</div>
-                <div>R button = R key</div>
-                <div>D-pad = arrow keys</div>
-            </div>
-            <div>
-                <h1>Core Info:</h1>
-                <pre id="core-name"></pre>
-                <pre id="system-info"></pre>
-                <pre id="av-info"></pre>
+
+        <div id="overlay" class="overlay hidden"></div>
+
+        <button id="menu-button" class="menu-button hidden" title="menu (Esc)" aria-label="menu">⋯</button>
+
+        <div id="menu" class="screen center menu hidden">
+            <div class="panel">
+                <h1>paused</h1>
+                <div class="options">
+                    <button id="resume">resume</button>
+                    <button id="reset">reset</button>
+                    <button id="save">download save</button>
+                    <button id="load">load save</button>
+                    <button id="delete-save">delete save</button>
+                    <button id="mute">mute</button>
+                </div>
+                <table class="controls">
+                    <tr><td>A B X Y</td><td>A B X Y keys</td></tr>
+                    <tr><td>L R</td><td>L R keys</td></tr>
+                    <tr><td>D-pad</td><td>arrow keys</td></tr>
+                    <tr><td>Start</td><td>Enter</td></tr>
+                    <tr><td>Select</td><td>Shift</td></tr>
+                    <tr><td>Menu</td><td>Esc or right-click</td></tr>
+                </table>
             </div>
         </div>
+
+        <div id="toast" class="toast hidden"></div>
+
         <script src="jspm_packages/system.js"></script>
         <script src="config.js"></script>
-        <script>System.import('./index.coffee!')</script>
+        <script>System.import('./index.js')</script>
     </body>
 </html>

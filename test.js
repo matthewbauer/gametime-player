@@ -1,4 +1,4 @@
-var test = require('ava')
+var test = require('ava').default
 var utils = require('./utils')
 
 var files = {
@@ -14,5 +14,4 @@ test('testing file name detection', function(t) {
   for (var file in files) {
     t.is(files[file], utils.getExtension(file))
   }
-  t.end()
 })

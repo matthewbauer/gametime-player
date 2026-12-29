@@ -3,6 +3,5 @@ npm-debug.log
 .gitignore
 .travis.yml
 *.sav
-*.coffee
 *.py
 jspm_packages

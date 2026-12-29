@@ -27,7 +27,7 @@ for (var j = 0; j < overlays['overlay' + i + '_descs']; j++) {
     "x": 2,
     "y": 3
   }[data[0]]
-  if (id) {
+  if (id !== undefined) {
     button.id = id
   }
   button.x = parseFloat(data[1])
