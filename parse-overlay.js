@@ -1,12 +1,21 @@
 #!/usr/bin/env node
 
 import fs from 'node:fs'
-import ini from 'ini'
 import path from 'node:path'
+
+// RetroArch overlay .cfg files are plain `key = value` lines.
+function parseCfg (text) {
+  var values = {}
+  for (var line of text.split(/\r?\n/)) {
+    var match = line.match(/^\s*([^=]+?)\s*=\s*(.*?)\s*$/)
+    if (match) values[match[1]] = match[2].replace(/^"(.*)"$/, '$1')
+  }
+  return values
+}
 
 var filename = process.argv[2]
 
-var overlays = ini.parse(fs.readFileSync(filename, 'utf-8'))
+var overlays = parseCfg(fs.readFileSync(filename, 'utf-8'))
 var buttons = []
 
 var i = 0

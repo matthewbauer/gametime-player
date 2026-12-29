@@ -1,5 +1,3 @@
-node_modules
 vendor
-npm-debug.log
+result
 *.sav
-package-lock.json

@@ -1,0 +1,128 @@
+<!doctype html>
+<html>
+    <head>
+        <meta charset="utf-8">
+        <title>gametime-player core benchmark</title>
+        <style>
+            body { font: 14px/1.5 system-ui, sans-serif; background: #111; color: #ddd; margin: 2em; }
+            td, th { padding: .2em 1em; text-align: right; }
+            td:first-child, th:first-child { text-align: left; }
+        </style>
+    </head>
+    <body>
+        <h1>core benchmark</h1>
+        <p>Runs each core on a tiny test program (a header and an endless loop), so it
+        measures the emulator's fixed cost per frame, not a real game. Close DevTools
+        first: with a debugger attached, Chrome doesn't optimize WebAssembly.</p>
+        <table>
+            <thead><tr><th>core</th><th>startup (ms)</th><th>ms per frame</th><th>frame budget used</th></tr></thead>
+            <tbody id="results"></tbody>
+        </table>
+        <p id="status">running…</p>
+        <script type="module">
+import { Core } from './retro.js'
+
+// Minimal valid programs for each system: just enough header for the core to
+// accept it, and code that loops forever.
+function gb () {
+  const rom = new Uint8Array(32768)
+  rom.set([0x00, 0xC3, 0x50, 0x01], 0x100) // nop; jp $0150
+  rom.set([0x18, 0xFE], 0x150) // jr -2
+  let x = 0
+  for (let i = 0x134; i <= 0x14C; i++) x = (x - rom[i] - 1) & 0xFF
+  rom[0x14D] = x
+  return rom
+}
+
+function gba () {
+  const rom = new Uint8Array(1024)
+  const view = new DataView(rom.buffer)
+  view.setUint32(0, 0xEA00002E, true) // b $C0
+  rom[0xB2] = 0x96
+  let x = 0
+  for (let i = 0xA0; i <= 0xBC; i++) x = (x - rom[i]) & 0xFF
+  rom[0xBD] = (x - 0x19) & 0xFF
+  view.setUint32(0xC0, 0xEAFFFFFE, true) // b .
+  return rom
+}
+
+function nes () {
+  const rom = new Uint8Array(16 + 16384 + 8192)
+  rom.set([0x4E, 0x45, 0x53, 0x1A, 1, 1]) // iNES, 16 KB PRG, 8 KB CHR
+  rom.set([0x4C, 0x00, 0xC0], 16) // jmp $C000
+  rom.set([0x00, 0xC0, 0x00, 0xC0, 0x00, 0xC0], 16 + 0x3FFA) // vectors
+  return rom
+}
+
+function snes () {
+  const rom = new Uint8Array(32768)
+  const view = new DataView(rom.buffer)
+  rom[0x7FD5] = 0x20 // LoROM
+  rom[0x7FD7] = 0x08
+  view.setUint16(0x7FFC, 0x8000, true) // reset vector
+  rom.set([0x80, 0xFE]) // bra -2
+  return rom
+}
+
+function genesis () {
+  const rom = new Uint8Array(0x10000)
+  const view = new DataView(rom.buffer)
+  view.setUint32(0, 0x00FFFE00) // stack
+  view.setUint32(4, 0x200) // entry
+  rom.set([...'SEGA MEGA DRIVE '].map((c) => c.charCodeAt(0)), 0x100)
+  view.setUint16(0x200, 0x60FE) // bra.s *
+  return rom
+}
+
+const cases = [
+  ['gambatte', 'gb', gb],
+  ['mgba', 'gba', gba],
+  ['nestopia', 'nes', nes],
+  ['snes9x', 'sfc', snes],
+  ['genesis_plus_gx', 'md', genesis],
+  ['picodrive', 'md', genesis],
+  ['vecx', 'vec', () => new Uint8Array(4096)] // a blank cartridge runs the built-in game
+]
+
+// Warm up for 2 s so the engine has optimized the hot code, then report the
+// median of five one-second runs.
+function measure (run) {
+  const loop = (ms) => {
+    const start = performance.now()
+    let frames = 0
+    while (performance.now() - start < ms) {
+      for (let i = 0; i < 20; i++) run()
+      frames += 20
+    }
+    return (performance.now() - start) / frames
+  }
+  loop(2000)
+  const runs = [0, 0, 0, 0, 0].map(() => loop(1000)).sort((a, b) => a - b)
+  return runs[2]
+}
+
+const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 50))
+
+for (const [name, extension, makeRom] of cases) {
+  const row = document.createElement('tr')
+  try {
+    const start = performance.now()
+    const { default: createCore } = await import(`./vendor/cores/${name}.js`)
+    const core = new Core(await createCore())
+    const startup = performance.now() - start
+    core.onLog = () => {}
+    core.init()
+    if (!core.loadGame(makeRom(), extension)) throw new Error('rejected the test program')
+    const ms = measure(() => core.run())
+    const budget = 100 * ms / (1000 / core.avInfo.fps)
+    row.innerHTML = `<td>${name}</td><td>${startup.toFixed(0)}</td><td>${ms.toFixed(3)}</td><td>${budget.toFixed(1)}%</td>`
+  } catch (e) {
+    row.innerHTML = `<td>${name}</td><td colspan="3">${e.message}</td>`
+  }
+  document.getElementById('results').appendChild(row)
+  await nextFrame() // let the table draw
+}
+document.getElementById('status').textContent = 'done'
+        </script>
+    </body>
+</html>

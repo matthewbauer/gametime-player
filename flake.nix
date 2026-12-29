@@ -1,0 +1,253 @@
+{
+  description = "gametime-player: a small libretro frontend for the web";
+
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+
+  outputs = { self, nixpkgs }:
+    let
+      systems = [ "aarch64-darwin" "x86_64-darwin" "aarch64-linux" "x86_64-linux" ];
+      # snes9x, Genesis Plus GX and PicoDrive are free for non-commercial use
+      # only, which nixpkgs calls unfree. A free website is fine.
+      nonCommercial = [ "snes9x" "genesis-plus-gx" "genesis_plus_gx" "picodrive" ];
+      forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f (import nixpkgs {
+        inherit system;
+        config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) nonCommercial;
+      }));
+
+      packagesFor = pkgs:
+        let
+          inherit (pkgs) lib emscripten;
+
+          # What retro.js calls. Everything else gets dropped by the linker.
+          exportedFunctions = map (f: "_" + f) [
+            "retro_init" "retro_deinit" "retro_api_version" "retro_get_system_info"
+            "retro_get_system_av_info" "retro_set_environment" "retro_set_video_refresh"
+            "retro_set_audio_sample" "retro_set_audio_sample_batch" "retro_set_input_poll"
+            "retro_set_input_state" "retro_set_controller_port_device" "retro_reset" "retro_run"
+            "retro_serialize_size" "retro_serialize" "retro_unserialize" "retro_load_game"
+            "retro_unload_game" "retro_get_region" "retro_get_memory_data" "retro_get_memory_size"
+            "malloc" "free"
+          ];
+          runtimeMethods = [
+            "addFunction" "getValue" "setValue" "UTF8ToString" "stringToUTF8" "lengthBytesUTF8"
+            "FS" "HEAPU8" "HEAP16"
+          ];
+
+          # Each core becomes an ES module exporting `createCore()`, which
+          # resolves to a fresh instance with its own memory.
+          runtimeFlags = wasm: [
+            "-O3"
+            "-sMODULARIZE" "-sEXPORT_ES6" "-sEXPORT_NAME=createCore"
+            "-sENVIRONMENT=web,worker,node"
+            "-sALLOW_MEMORY_GROWTH" "-sALLOW_TABLE_GROWTH" "-sSTACK_SIZE=1MB"
+            "-sFORCE_FILESYSTEM" "-sEXIT_RUNTIME=0"
+            "-sEXPORTED_RUNTIME_METHODS=${lib.concatStringsSep "," runtimeMethods}"
+          ] ++ lib.optional (!wasm) "-sWASM=0";
+          linkFlags = wasm: runtimeFlags wasm ++ [
+            "-sEXPORTED_FUNCTIONS=${lib.concatStringsSep "," exportedFunctions}"
+          ];
+
+          # Emscripten builds its libc and friends into a cache on first use. Do
+          # that once here so every core doesn't repeat it.
+          emscriptenCache = pkgs.runCommand "emscripten-cache" { nativeBuildInputs = [ emscripten ]; } ''
+            export HOME=$TMPDIR EM_CACHE=$out
+            cp -r ${emscripten}/share/emscripten/cache $out
+            chmod -R u+w $out
+            echo 'int main(void) { return 0; }' > c.c
+            printf '#include <string>\nint main() { return std::string("x").size(); }\n' > cxx.cpp
+            emcc c.c -o c.js ${lib.escapeShellArgs (runtimeFlags true)}
+            em++ cxx.cpp -o cxx.js ${lib.escapeShellArgs (runtimeFlags true)}
+            em++ cxx.cpp -o cxx-js.js ${lib.escapeShellArgs (runtimeFlags false)}
+          '';
+
+          # Builds a libretro core from the source nixpkgs uses for its native
+          # build. The core's own Makefile does the compiling (platform=emscripten);
+          # we stop it short of linking (`-r` makes one relocatable object) and do
+          # the final link ourselves.
+          mkCore = { name, nixName ? name, makefile ? "Makefile", dir ? ".", makeFlags ? [ ], cmakeFlags ? null, wasm ? true }:
+            let upstream = pkgs.libretro.${nixName}; in
+            pkgs.stdenvNoCC.mkDerivation {
+              pname = name + lib.optionalString (!wasm) "-asmjs";
+              inherit (upstream) version src;
+              nativeBuildInputs = [ emscripten pkgs.gnumake pkgs.python3 ] ++ lib.optional (cmakeFlags != null) pkgs.cmake;
+              dontConfigure = true;
+              buildPhase = ''
+                runHook preBuild
+                export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache
+                cp -r ${emscriptenCache} $EM_CACHE
+                chmod -R u+w $EM_CACHE
+                cd ${dir}
+                ${if cmakeFlags != null then ''
+                  emcmake cmake -B build -DCMAKE_BUILD_TYPE=Release ${lib.escapeShellArgs cmakeFlags}
+                  cmake --build build --target ${name}_libretro -j$NIX_BUILD_CORES
+                  cp build/${name}_libretro*.bc core.a
+                '' else ''
+                  emmake make -f ${makefile} -j$NIX_BUILD_CORES \
+                    platform=emscripten STATIC_LINKING=0 LD=em++ SHARED=-r TARGET=core.o \
+                    ${lib.escapeShellArgs makeFlags}
+                ''}
+                em++ core.${if cmakeFlags != null then "a" else "o"} -o ${name}.js ${lib.escapeShellArgs (linkFlags wasm)}
+                runHook postBuild
+              '';
+              installPhase = ''
+                mkdir -p $out
+                cp ${name}.js $out/
+                ${lib.optionalString wasm "cp ${name}.wasm $out/"}
+              '';
+              meta = { inherit (upstream.meta) license homepage; };
+              passthru.upstreamSrc = upstream.src;
+            };
+
+          cores = {
+            gambatte = mkCore { name = "gambatte"; makefile = "Makefile.libretro"; };
+            mgba = mkCore {
+              name = "mgba";
+              cmakeFlags = [ "-DBUILD_LIBRETRO=ON" "-DLIBRETRO_STATIC=ON" "-DLIBMGBA_ONLY=ON" "-DUSE_ZLIB=OFF" "-DUSE_PNG=OFF" "-DUSE_SQLITE3=OFF" "-DUSE_LZMA=OFF" "-DUSE_ELF=OFF" ];
+            };
+            nestopia = mkCore { name = "nestopia"; dir = "libretro"; };
+            snes9x = mkCore { name = "snes9x"; dir = "libretro"; };
+            genesis_plus_gx = mkCore { name = "genesis_plus_gx"; nixName = "genesis-plus-gx"; makefile = "Makefile.libretro"; };
+            picodrive = mkCore { name = "picodrive"; makefile = "Makefile.libretro"; };
+            vecx = mkCore { name = "vecx"; makefile = "Makefile.libretro"; };
+            gw = mkCore { name = "gw"; };
+            beetle_pce_fast = mkCore { name = "beetle_pce_fast"; nixName = "beetle-pce-fast"; };
+            stella2014 = mkCore { name = "stella2014"; };
+            prosystem = mkCore { name = "prosystem"; };
+            beetle_ngp = mkCore { name = "beetle_ngp"; nixName = "beetle-ngp"; };
+            beetle_wswan = mkCore { name = "beetle_wswan"; nixName = "beetle-wswan"; };
+            beetle_vb = mkCore { name = "beetle_vb"; nixName = "beetle-vb"; };
+            pokemini = mkCore { name = "pokemini"; };
+            fuse = mkCore { name = "fuse"; makefile = "Makefile.libretro"; };
+          };
+
+          # A small .7z and .xz reader: sevenzip.c plus the public domain 7z and xz
+          # decoders from the LZMA SDK, which is the C/ directory of the 7-Zip source.
+          sevenzip = pkgs.stdenvNoCC.mkDerivation {
+            pname = "sevenzip";
+            inherit (pkgs._7zz) version src;
+            nativeBuildInputs = [ emscripten ];
+            dontConfigure = true;
+            buildPhase = ''
+              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache
+              cp -r ${emscriptenCache} $EM_CACHE
+              chmod -R u+w $EM_CACHE
+              emcc -O3 -DZ7_PPMD_SUPPORT -DZ7_EXTRACT_ONLY -IC ${./sevenzip.c} \
+                ${lib.concatMapStringsSep " " (f: "C/${f}.c") [
+                  "7zAlloc" "7zArcIn" "7zBuf" "7zBuf2" "7zCrc" "7zCrcOpt" "7zDec" "7zStream"
+                  "Bcj2" "Bra" "Bra86" "BraIA64" "CpuArch" "Delta" "Lzma2Dec" "LzmaDec" "Ppmd7" "Ppmd7Dec"
+                  "Xz" "XzDec" "XzCrc64" "XzCrc64Opt" "Sha256" "Sha256Opt"
+                ]} \
+                -o sevenzip.js \
+                -sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=createSevenZip \
+                -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH \
+                -sEXPORTED_FUNCTIONS=_sevenzip_open,_sevenzip_name,_sevenzip_extract,_sevenzip_extracted_size,_sevenzip_close,_xz_decode,_xz_decoded_size,_malloc,_free \
+                -sEXPORTED_RUNTIME_METHODS=HEAPU8,UTF16ToString
+            '';
+            installPhase = ''
+              mkdir -p $out
+              cp sevenzip.js sevenzip.wasm $out/
+            '';
+          };
+
+          # The browser libraries, from npm, wrapped as ES modules.
+          npm = { name, version, hash, file }: {
+            inherit name file;
+            tarball = pkgs.fetchurl { url = "https://registry.npmjs.org/${name}/-/${name}-${version}.tgz"; inherit hash; };
+          };
+          libraries = [
+            (npm { name = "jszip"; version = "3.10.2"; hash = "sha256-TuFdyz9UM7c2pB0JG8rTf6zuSkqpb54hGUeJ2ohqwiY="; file = "dist/jszip.min.js"; })
+            (npm { name = "localforage"; version = "1.10.0"; hash = "sha256-9w1u8+KvIkxv5/TzzEa2P9Tp9U5JXUIRl7/OiGXLJUc="; file = "dist/localforage.min.js"; })
+            (npm { name = "spark-md5"; version = "3.0.2"; hash = "sha256-qZNHNwlPyUefc+n75lGx+T2n0a+PDxJt7gKNYrkq42A="; file = "spark-md5.min.js"; })
+          ];
+          libs = pkgs.runCommand "gametime-player-libs" { } ''
+            mkdir -p $out
+            ${lib.concatMapStrings (l: ''
+              tar xzf ${l.tarball} package/${l.file}
+              {
+                echo '// ${baseNameOf l.tarball.url}, wrapped as an ES module by flake.nix.'
+                echo 'const module = { exports: {} };'
+                echo '(function (module, exports) {'
+                cat package/${l.file}
+                echo
+                echo '}).call(globalThis, module, module.exports);'
+                echo 'export default module.exports;'
+              } > $out/${l.name}.js
+              rm -r package
+            '') libraries}
+          '';
+
+          # Where each core's source is, for anyone who wants it (and for the
+          # GPL ones, because we have to say).
+          sources = pkgs.writeText "SOURCES.txt" (''
+            Emulator cores used by gametime-player, compiled to WebAssembly with
+            Emscripten. Each is built unmodified from the source below; the build
+            recipe is flake.nix in https://github.com/matthewbauer/gametime-player.
+
+            sevenzip (reads .7z and .xz files): sevenzip.c in this repo, built with
+            the 7z and xz decoders from 7-Zip ${pkgs._7zz.version}
+              license: public domain (the LZMA SDK part of 7-Zip; see C/ in its source)
+              source:  ${pkgs._7zz.src.url or "https://www.7-zip.org"}
+
+          '' + lib.concatMapStrings (core:
+            let
+              src = core.upstreamSrc;
+              license =
+                if builtins.elem core.pname nonCommercial then "free for non-commercial use only (see the LICENSE in its source)"
+                else lib.concatMapStringsSep ", " (l: l.spdxId or l.fullName) (lib.toList core.meta.license);
+            in ''
+              ${core.pname} ${core.version}
+                license: ${license}
+                source:  ${src.gitRepoUrl or src.url} at ${src.rev or "the URL above"}
+
+            '') (lib.attrValues cores));
+
+          # Everything the page loads from vendor/.
+          vendor = pkgs.runCommand "gametime-player-vendor" { } ''
+            mkdir -p $out/cores
+            cp ${libs}/*.js $out/
+            cp ${sources} $out/SOURCES.txt
+            cp ${sevenzip}/* $out/
+            ${lib.concatMapStrings (core: "cp ${core}/* $out/cores/\n") (lib.attrValues cores)}
+          '';
+        in
+        cores // {
+          inherit libs vendor sevenzip;
+          default = vendor;
+          # asm.js (no WebAssembly) build of one core, to compare speed with.
+          gambatte-asmjs = mkCore { name = "gambatte"; makefile = "Makefile.libretro"; wasm = false; };
+        };
+    in
+    {
+      packages = forAllSystems packagesFor;
+
+      apps = forAllSystems (pkgs: {
+        serve = {
+          type = "app";
+          program = nixpkgs.lib.getExe (pkgs.writeShellApplication {
+            name = "serve";
+            runtimeInputs = [ pkgs.python3 ];
+            text = ''
+              if [ ! -e vendor ]; then
+                echo "No ./vendor yet. Build it first: nix build -o vendor" >&2
+                exit 1
+              fi
+              exec python3 -m http.server "''${1:-8080}"
+            '';
+          });
+        };
+      });
+
+      checks = forAllSystems (pkgs: {
+        test = pkgs.runCommand "gametime-player-test" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+          cp ${./utils.js} utils.js
+          cp ${./test.js} test.js
+          node --test test.js
+          touch $out
+        '';
+      });
+
+      devShells = forAllSystems (pkgs: {
+        default = pkgs.mkShell { packages = [ pkgs.emscripten pkgs.nodejs pkgs.python3 ]; };
+      });
+    };
+}

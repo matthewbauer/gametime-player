@@ -66,13 +66,15 @@ canvas {
 }
 
 .draghint {
-  padding: 1.5em;
+  display: flex;
+  flex-direction: column;
+  padding: 1.5em 1.5em .75em;
   box-sizing: border-box;
   cursor: pointer;
 }
 
 .dropzone {
-  height: 100%;
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -94,6 +96,68 @@ canvas {
   color: #555;
 }
 
+.formats a {
+  color: inherit;
+}
+
+/* Below the drop zone: the source link in the middle, the ? on the right
+   edge. The ? shows its tooltip on hover, or on tap (focus) where there's no
+   hover. */
+.footer {
+  position: relative;
+  margin-top: .75em;
+  text-align: center;
+}
+
+.footer > p {
+  margin: 0;
+  line-height: 1.8em;
+}
+
+.help {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1.8em;
+  height: 1.8em;
+  padding: 0;
+  border-radius: 50%;
+  border-color: #333;
+  color: #666;
+  font-size: .9em;
+  line-height: 1;
+}
+
+.help-text {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + .5em);
+  text-align: left;
+  max-width: 22em;
+  padding: .25em 1em;
+  border: 1px solid #333;
+  border-radius: 8px;
+  background: #181818;
+  color: #999;
+  font-size: .85em;
+  cursor: default;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .15s, visibility .15s;
+}
+
+.help:hover + .help-text,
+.help:focus + .help-text,
+.help-text:hover {
+  opacity: 1;
+  visibility: visible;
+}
+
+#clear-save button {
+  margin: .25em;
+}
+
 .panel {
   max-width: 24em;
   padding: 1em;
@@ -112,13 +176,109 @@ canvas {
 .options {
   display: flex;
   flex-direction: column;
-  gap: .5em;
-  margin: 1em auto 1.5em;
-  width: 12em;
+  align-items: center;
+  gap: .9em;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.4em;
+  overflow-wrap: anywhere;
+}
+
+.subtitle {
+  margin: .2em 0 1.6em;
+  font-size: .8em;
+  color: #777;
+}
+
+/* The one filled button. */
+.primary {
+  min-width: 10em;
+  padding: .55em 1.4em;
+  border: none;
+  border-radius: 999px;
+  background: #ddd;
+  color: #111;
+  font-weight: 500;
+}
+
+.primary:hover, .primary:focus-visible {
+  background: #fff;
+}
+
+/* Browsers only draw focus after keyboard use; the menu also adds
+   .navigating when it's driven by a gamepad. */
+.primary:focus-visible, .menu.navigating .primary:focus {
+  outline: 2px solid #888;
+  outline-offset: 3px;
+}
+
+.menu.navigating .text:focus {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: .25em;
+}
+
+.primary.destructive {
+  background: #c25b5b;
+  color: #fff;
+}
+
+.primary.destructive:hover, .primary.destructive:focus-visible {
+  background: #d66c6c;
+}
+
+/* Everything else is plain text. */
+.text {
+  border: none;
+  padding: .25em .1em;
+  color: #999;
+}
+
+.text:hover, .text:focus-visible {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: .25em;
+}
+
+.text.danger {
+  color: #b86b6b;
+}
+
+.text.danger:hover, .text.danger:focus-visible {
+  color: #e08a8a;
+}
+
+.text.small {
+  font-size: .8em;
+  color: #666;
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: .6em;
+}
+
+/* A dot between the items in a group. inline-block keeps the underline off it. */
+.group > button:not(:first-child)::before {
+  content: '\00b7';
+  display: inline-block;
+  margin-right: .6em;
+  color: #777;
+}
+
+#show-controls::after {
+  content: ' \25b8';
+}
+
+#show-controls[aria-expanded="true"]::after {
+  content: ' \25be';
 }
 
 .controls {
-  margin: 0 auto;
   font-size: .8em;
   color: #888;
   border-spacing: 1em .2em;
@@ -128,6 +288,46 @@ canvas {
 .controls td:first-child {
   color: #ddd;
   text-align: right;
+  white-space: nowrap;
+}
+
+#confirm p {
+  margin: 0 0 .3em;
+  color: #bbb;
+}
+
+/* Open and close with a short fade. */
+.menu:not(.hidden) {
+  animation: menu-fade .15s ease-out;
+}
+
+.menu:not(.hidden) .panel {
+  animation: menu-rise .15s ease-out;
+}
+
+.menu.closing {
+  animation: menu-fade-out .15s ease-in forwards;
+}
+
+@keyframes menu-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes menu-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes menu-rise {
+  from { transform: scale(.97); }
+  to { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu, .menu .panel {
+    animation: none !important;
+  }
 }
 
 .overlay-menu .menu-button {

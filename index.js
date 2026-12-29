@@ -1,7 +1,7 @@
 import SparkMD5 from './vendor/spark-md5.js'
 import JSZip from './vendor/jszip.js'
 import localForage from './vendor/localforage.js'
-import { wrapCore } from './retro.js'
+import { Core } from './retro.js'
 import { Player, GameRejected } from './player.js'
 import { getExtension } from './utils.js'
 
@@ -37,22 +37,57 @@ function toast (message) {
 
 const playing = () => game && hidden(errorScreen)
 
-$('formats').textContent = Object.keys(settings.extensions).concat('zip').map((ext) => '.' + ext).join(' ')
+const ARCHIVES = ['zip', '7z', 'tar', 'gz', 'tgz', 'xz', 'txz']
+
+$('formats').textContent = Object.keys(settings.extensions).concat(ARCHIVES).map((ext) => '.' + ext).join(' ')
+
+// Some cores need their own key map and labels (settings.controls). Genesis
+// Plus GX, for one, reads Genesis A, B and C from the libretro Y, B and A
+// buttons, so its A key has to press libretro Y.
+const defaultControls = $('controls').innerHTML
+
+function setControls (core, extension) {
+  const controls = settings.controls[core] || {}
+  const labels = controls.labels && (controls.labels[extension] || controls.labels.default)
+  const table = $('controls')
+  if (labels) {
+    table.textContent = ''
+    for (const [button, key] of labels.concat([['Menu', 'Esc or right-click; on a gamepad, Home or hold Select+Start']])) {
+      const row = table.insertRow()
+      row.insertCell().textContent = button
+      row.insertCell().textContent = key
+    }
+  } else {
+    table.innerHTML = defaultControls
+  }
+  return { ...settings.keys, ...controls.keys }
+}
 
 // Game loading
 
 class CoreDownloadFailed extends Error {}
 
-function showError (message, { deleteSave = false, retry = false } = {}) {
+// The saved snapshot can't be loaded: it's from another emulator, or the
+// core rejected it.
+class SnapshotUnusable extends Error {}
+
+function showError (message, { restart = false, retry = false } = {}) {
   hide(loading)
   hide(draghint)
   hide(menu)
   hide(overlay)
   hide(menuButton)
   $('error-message').textContent = message
-  $('clear-save').classList.toggle('hidden', !deleteSave)
+  hide($('clear-save'))
   $('retry').classList.toggle('hidden', !retry)
   show(errorScreen)
+  // Restarting from the in-game save means setting the snapshot aside, so only
+  // offer it when there is one.
+  if (restart && lastGame) {
+    localForage.getItem(lastGame.md5).then(function (snapshot) {
+      if (snapshot != null && !hidden(errorScreen)) show($('clear-save'))
+    }, console.error)
+  }
 }
 
 function stopGame () {
@@ -66,11 +101,24 @@ function stopGame () {
   document.body.classList.remove('overlay-menu')
 }
 
-// Each game has two saves, both keyed by the ROM's MD5:
-//   <md5>          a snapshot of the whole emulator, to resume where you left off
-//   <md5>.battery  the cartridge's own save memory, written only when it changes
+// Each game's saves are keyed by the ROM's MD5:
+//   <md5>          a snapshot of the whole emulator, to resume where you left
+//                  off: { core, coreVersion, saved, state }. Older versions
+//                  of this site stored just the state bytes.
+//   <md5>.battery  the cartridge's own save memory: { core, sram, rtc },
+//                  written only when it changes
+//   <md5>.old      a snapshot that couldn't be loaded, kept so it isn't lost
 // If a snapshot goes bad, the game can still start from its in-game save.
 const batteryKey = (md5) => md5 + '.battery'
+const oldKey = (md5) => md5 + '.old'
+const SNAPSHOT_INTERVAL = 15000
+
+const stateOf = (snapshot) => ArrayBuffer.isView(snapshot) ? snapshot : snapshot.state
+
+function hasSave (md5) {
+  return Promise.all([md5, batteryKey(md5), oldKey(md5)].map((key) => localForage.getItem(key)))
+    .then((saves) => saves.some((save) => save != null))
+}
 
 function sameBattery (a, b) {
   for (const name of new Set([...Object.keys(a), ...Object.keys(b)])) {
@@ -80,40 +128,70 @@ function sameBattery (a, b) {
   return true
 }
 
-function writeSave () {
-  const { md5, player } = game
-  const writes = [localForage.setItem(md5, player.saveState())]
-  const battery = player.readBattery()
-  if (Object.keys(battery).length && !sameBattery(battery, game.battery)) {
-    game.battery = battery
-    writes.push(localForage.setItem(batteryKey(md5), battery))
-  }
-  return Promise.all(writes)
+function writeBattery () {
+  const battery = game.player.readBattery()
+  if (!Object.keys(battery).length || sameBattery(battery, game.battery)) return
+  game.battery = battery
+  return localForage.setItem(batteryKey(game.md5), { core: game.name, ...battery })
 }
 
+function writeSnapshot () {
+  game.snapshotAt = Date.now()
+  return localForage.setItem(game.md5, {
+    core: game.name,
+    coreVersion: game.coreVersion,
+    saved: game.snapshotAt,
+    state: game.player.saveState()
+  })
+}
+
+function save (snapshot) {
+  return Promise.resolve()
+    .then(() => Promise.all([writeBattery(), snapshot && writeSnapshot()]))
+    .catch(console.error)
+}
+
+// The in-game save is checked every second (it's small); the snapshot, which
+// can be a megabyte, is written every 15 seconds and when the game pauses or
+// the tab is hidden.
 function autosave () {
-  Promise.resolve().then(writeSave).catch(console.error)
+  if (!game.player.running) return
+  save(Date.now() - game.snapshotAt >= SNAPSHOT_INTERVAL)
 }
 
-// Catch the last second before the tab goes away or into the background.
 document.addEventListener('visibilitychange', function () {
-  if (document.visibilityState === 'hidden' && playing() && game.player.running) autosave()
+  if (document.visibilityState === 'hidden' && playing() && game.player.running) save(true)
 })
 
-function removeSnapshot (md5) {
-  return localForage.removeItem(md5).catch(console.error)
+// Moves the snapshot to <md5>.old rather than deleting it.
+function setSnapshotAside (md5) {
+  return localForage.getItem(md5)
+    .then((snapshot) => snapshot != null && localForage.setItem(oldKey(md5), snapshot))
+    .then(() => localForage.removeItem(md5))
+    .catch(console.error)
 }
 
 function removeAllSaves (md5) {
-  return Promise.all([localForage.removeItem(md5), localForage.removeItem(batteryKey(md5))]).catch(console.error)
+  return Promise.all([md5, batteryKey(md5), oldKey(md5)].map((key) => localForage.removeItem(key)))
+    .catch(console.error)
 }
 
-async function play (rom, extension) {
+function download (data, filename) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }))
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+}
+
+async function play (rom, extension, title) {
   const name = settings.extensions[extension]
   const md5 = SparkMD5.ArrayBuffer.hash(rom)
-  lastGame = { rom, extension, md5 }
+  lastGame = { rom, extension, md5, title }
   const overlayPath = settings.overlays[name]
-  const [createCore, save, battery, buttons] = await Promise.all([
+  const [createCore, snapshot, battery, buttons] = await Promise.all([
     import(`./vendor/cores/${name}.js`).then((module) => module.default, function (e) {
       throw new CoreDownloadFailed(e.message)
     }),
@@ -131,15 +209,38 @@ async function play (rom, extension) {
   canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false })
   let player
   try {
-    player = new Player(canvas, wrapCore(createCore()), rom)
+    // Each game gets a fresh instance of the core, with its own memory.
+    const module = await createCore().catch(function (e) {
+      throw new CoreDownloadFailed(e.message) // the .wasm file is fetched here
+    })
+    player = new Player(canvas, new Core(module), rom, extension)
+    // In-game saves are raw cartridge memory, the same for any emulator of
+    // the system, so they load whatever core wrote them (if the size matches).
     if (battery) player.writeBattery(battery)
-    if (save != null) player.loadState(new Uint8Array(save))
+    if (snapshot != null) {
+      if (snapshot.core && snapshot.core !== name) throw new SnapshotUnusable('saved by ' + snapshot.core)
+      try {
+        player.loadState(new Uint8Array(stateOf(snapshot)))
+      } catch (e) {
+        throw new SnapshotUnusable(e.message)
+      }
+    }
   } catch (e) {
     if (player) player.destroy()
     canvas.remove()
     throw e
   }
-  game = { canvas, md5, name, player, battery: player.readBattery() }
+  game = {
+    canvas,
+    md5,
+    name,
+    title,
+    player,
+    coreVersion: player.core.systemInfo().version.trim(),
+    battery: player.readBattery(),
+    snapshotAt: Date.now(),
+    keys: setControls(name, extension)
+  }
   if (buttons) createOverlay(buttons, overlayPath)
   hide(loading)
   show(overlay)
@@ -148,19 +249,24 @@ async function play (rom, extension) {
   game.player.start()
 }
 
-function playOrFail (rom, extension) {
+// "Games/Super Mario Land (World).gb" -> "Super Mario Land (World)"
+const titleOf = (filename) => filename.split(/[\\/]/).pop().replace(/\.[^.]*$/, '')
+
+function playOrFail (rom, extension, title) {
   if (!rom) {
     showError("That file doesn't look like a game I can play. Supported: " + $('formats').textContent)
     return
   }
-  return play(rom, extension).catch(function (e) {
+  return play(rom, extension, title).catch(function (e) {
     console.error(e)
     if (e instanceof GameRejected) {
       showError("That game didn't load. The file might be damaged, or it's for a different system.")
     } else if (e instanceof CoreDownloadFailed) {
       showError("Couldn't download the emulator for this game. Check your connection and try again.", { retry: true })
+    } else if (e instanceof SnapshotUnusable) {
+      showError("This game's save state can't be loaded. It may be from another emulator or an older version of this site.", { restart: true })
     } else {
-      showError("The game couldn't be started.", { deleteSave: true })
+      showError("The game couldn't be started.", { restart: true })
     }
   })
 }
@@ -170,26 +276,125 @@ async function unzip (buffer) {
   for (const file of zip.file(/.*/)) {
     const extension = getExtension(file.name)
     if (settings.extensions[extension]) {
-      return { rom: await file.async('uint8array'), extension }
+      return { rom: await file.async('uint8array'), extension, name: file.name }
     }
   }
   return { rom: null }
 }
 
+// The 7z reader (sevenzip.c, built by flake.nix) is only fetched when needed.
+async function loadSevenZip () {
+  const { default: createSevenZip } = await import('./vendor/sevenzip.js').catch(function (e) {
+    throw new CoreDownloadFailed(e.message)
+  })
+  return createSevenZip().catch(function (e) {
+    throw new CoreDownloadFailed(e.message)
+  })
+}
+
+async function un7z (buffer) {
+  const m = await loadSevenZip()
+  const archive = m._malloc(buffer.length)
+  try {
+    m.HEAPU8.set(buffer, archive)
+    const count = m._sevenzip_open(archive, buffer.length)
+    for (let i = 0; i < count; i++) {
+      const name = m._sevenzip_name(i)
+      if (!name) continue // a folder
+      const filename = m.UTF16ToString(name)
+      const extension = getExtension(filename)
+      if (!settings.extensions[extension]) continue
+      const data = m._sevenzip_extract(i)
+      if (!data) break // e.g. a password-protected archive
+      return { rom: m.HEAPU8.slice(data, data + m._sevenzip_extracted_size()), extension, name: filename }
+    }
+    return { rom: null }
+  } finally {
+    m._sevenzip_close()
+    m._free(archive)
+  }
+}
+
+async function unxz (buffer) {
+  const m = await loadSevenZip()
+  const input = m._malloc(buffer.length)
+  try {
+    m.HEAPU8.set(buffer, input)
+    const output = m._xz_decode(input, buffer.length)
+    if (!output) throw new Error('not a valid .xz file')
+    return m.HEAPU8.slice(output, output + m._xz_decoded_size())
+  } finally {
+    m._free(input)
+  }
+}
+
+// Browsers can gunzip by themselves.
+function gunzip (buffer) {
+  const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))
+  return new Response(stream).arrayBuffer().then((data) => new Uint8Array(data))
+}
+
+// The first game in a tar file. Names longer than 100 characters come in a
+// GNU 'L' entry or a pax 'x' header just before the file they belong to.
+function untar (buffer) {
+  const text = (start, length) => {
+    const bytes = buffer.subarray(start, start + length)
+    const end = bytes.indexOf(0)
+    return new TextDecoder().decode(end === -1 ? bytes : bytes.subarray(0, end))
+  }
+  let longName = null
+  for (let at = 0; at + 512 <= buffer.length;) {
+    const name = text(at, 100)
+    if (!name) break // the zero blocks at the end
+    const size = parseInt(text(at + 124, 12).trim() || '0', 8)
+    const type = String.fromCharCode(buffer[at + 156] || 48) // '\0' means a file too
+    const data = buffer.subarray(at + 512, at + 512 + size)
+    if (type === 'L') {
+      longName = text(at + 512, size)
+    } else if (type === 'x') {
+      const path = new TextDecoder().decode(data).match(/\d+ path=([^\n]*)\n/)
+      if (path) longName = path[1]
+    } else {
+      const prefix = text(at + 345, 155)
+      const filename = longName || (prefix ? prefix + '/' + name : name)
+      longName = null
+      const extension = getExtension(filename)
+      if (type === '0' && settings.extensions[extension]) return { rom: data.slice(), extension, name: filename }
+    }
+    at += 512 + Math.ceil(size / 512) * 512
+  }
+  return { rom: null }
+}
+
+// Finds the game in what was dropped: the file itself, or the first game in an
+// archive. game.nes.gz is a gzipped .nes; .tgz and .txz are compressed tars.
+async function unpack (filename, data, depth = 0) {
+  const extension = getExtension(filename)
+  if (settings.extensions[extension]) return { rom: data, extension, name: filename }
+  const inner = /^t.z$/.test(extension) ? filename.replace(/\.[^.]*$/, '.tar') : filename.replace(/\.[^.]*$/, '')
+  if (depth > 2) return { rom: null }
+  switch (extension) {
+    case 'zip': return unzip(data)
+    case '7z': return un7z(data)
+    case 'tar': return untar(data)
+    case 'gz': case 'tgz': return unpack(inner, await gunzip(data), depth + 1)
+    case 'xz': case 'txz': return unpack(inner, await unxz(data), depth + 1)
+    default: return { rom: null }
+  }
+}
+
 function loadData (filename, buffer) {
   hide(draghint)
   show(loading)
-  const extension = getExtension(filename)
-  let found
-  if (extension === 'zip') {
-    found = unzip(buffer).catch(function (e) {
-      console.error(e)
-      return { rom: null }
-    })
-  } else {
-    found = Promise.resolve({ rom: settings.extensions[extension] ? buffer : null, extension })
-  }
-  return found.then(({ rom, extension }) => playOrFail(rom, extension))
+  const found = unpack(filename, buffer).catch(function (e) {
+    if (e instanceof CoreDownloadFailed) throw e
+    console.error(e)
+    return { rom: null }
+  })
+  return found.then(({ rom, extension, name }) => playOrFail(rom, extension, titleOf(name || filename)), function (e) {
+    console.error(e)
+    showError("Couldn't download what's needed to open this file. Check your connection and try again.")
+  })
 }
 
 function load (file) {
@@ -237,8 +442,8 @@ if (navigator.serviceWorker) {
 
 function onkey (event) {
   if (event.metaKey || event.ctrlKey || event.altKey) return
-  if (!game || !game.player.running || !settings.keys.hasOwnProperty(event.which)) return
-  game.player.keys[settings.keys[event.which]] = event.type === 'keydown'
+  if (!game || !game.player.running || !game.keys.hasOwnProperty(event.which)) return
+  game.player.keys[game.keys[event.which]] = event.type === 'keydown'
   event.preventDefault()
 }
 
@@ -319,25 +524,95 @@ function createOverlay (buttons, prefix) {
 
 // Menu
 
-function openMenu () {
+let closeTimer = 0
+const menuOpen = () => !hidden(menu) && !menu.classList.contains('closing')
+
+// `navigating` is true when the menu was opened from the keyboard or a
+// gamepad, so the focused item gets highlighted.
+function openMenu (navigating) {
   game.player.stop()
   releaseKeys()
   hide(overlay)
   hide(menuButton)
+  clearTimeout(closeTimer)
+  menu.classList.remove('closing')
+  menu.classList.toggle('navigating', Boolean(navigating))
+  $('game-title').textContent = game.title
+  setMuteLabel()
+  setControlsOpen(false)
+  show($('options'))
+  hide($('confirm'))
+  hide($('delete-save'))
   show(menu)
+  $('resume').focus({ preventScroll: true })
+  // The snapshot written just above may be the game's first save, so check
+  // once it's stored.
+  const { md5 } = game
+  save(true).then(() => hasSave(md5)).then(function (has) {
+    if (has && game && game.md5 === md5) show($('delete-save'))
+  }, console.error)
 }
 
 function resume () {
-  hide(menu)
+  menu.classList.add('closing')
+  clearTimeout(closeTimer)
+  closeTimer = setTimeout(function () {
+    hide(menu)
+    menu.classList.remove('closing')
+  }, 150)
+  document.activeElement.blur()
   show(overlay)
   show(menuButton)
+  game.player.ignoreHeldButtons()
   game.player.start()
 }
 
-function toggleMenu () {
-  if (hidden(menu)) openMenu()
+function toggleMenu (navigating) {
+  if (menuOpen()) resume()
+  else openMenu(navigating)
+}
+
+function setMuteLabel () {
+  $('mute').textContent = game.player.muted ? 'sound off' : 'sound on'
+  $('mute').setAttribute('aria-pressed', String(game.player.muted))
+}
+
+function setControlsOpen (open) {
+  $('controls').classList.toggle('hidden', !open)
+  $('show-controls').setAttribute('aria-expanded', String(open))
+}
+
+// The buttons you can move between in whichever part of the menu is showing.
+function menuButtons () {
+  const part = hidden($('confirm')) ? $('options') : $('confirm')
+  return [...part.querySelectorAll('button')].filter((button) => button.offsetParent !== null)
+}
+
+function moveFocus (step) {
+  menu.classList.add('navigating')
+  const buttons = menuButtons()
+  const at = buttons.indexOf(document.activeElement)
+  const next = at === -1 ? 0 : Math.min(buttons.length - 1, Math.max(0, at + step))
+  buttons[next].focus({ preventScroll: true })
+}
+
+// Back out one step: from the delete confirmation to the menu, from the menu
+// to the game.
+function menuBack () {
+  if (!hidden($('confirm'))) $('confirm-no').click()
   else resume()
 }
+
+menu.addEventListener('pointermove', () => menu.classList.remove('navigating'))
+
+window.addEventListener('keydown', function (event) {
+  if (!menuOpen()) return
+  const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[event.key]
+  if (step) {
+    event.preventDefault()
+    moveFocus(step)
+  }
+})
 
 window.addEventListener('contextmenu', function (event) {
   if (playing()) {
@@ -349,9 +624,60 @@ window.addEventListener('contextmenu', function (event) {
 window.addEventListener('keydown', function (event) {
   if (event.key === 'Escape' && playing()) {
     event.preventDefault()
-    toggleMenu()
+    if (menuOpen()) menuBack()
+    else openMenu(true)
   }
 })
+
+// Gamepads: Home, or Select+Start held for a second, opens the menu. (Not a
+// plain Select+Start press: some games use it, like the GBA Pokémon soft
+// reset.) In the menu the D-pad or stick moves, A chooses and B goes back.
+const PAD = { A: 0, B: 1, SELECT: 8, START: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15, HOME: 16 }
+let padsBefore = {}
+let comboSince = null
+
+function readPads () {
+  const down = {}
+  for (const pad of navigator.getGamepads ? navigator.getGamepads() : []) {
+    if (!pad) continue
+    pad.buttons.forEach((button, i) => { if (button.pressed) down[i] = true })
+    if (pad.axes[1] < -0.5) down[PAD.UP] = true
+    if (pad.axes[1] > 0.5) down[PAD.DOWN] = true
+    if (pad.axes[0] < -0.5) down[PAD.LEFT] = true
+    if (pad.axes[0] > 0.5) down[PAD.RIGHT] = true
+  }
+  return down
+}
+
+function pollPads (now) {
+  requestAnimationFrame(pollPads)
+  const down = game && playing() ? readPads() : {}
+  const before = padsBefore
+  const pressed = (button) => down[button] && !before[button]
+  padsBefore = down
+  if (!game || !playing()) return
+  if (menuOpen()) {
+    if (pressed(PAD.UP) || pressed(PAD.LEFT)) moveFocus(-1)
+    if (pressed(PAD.DOWN) || pressed(PAD.RIGHT)) moveFocus(1)
+    if (pressed(PAD.A) && menu.contains(document.activeElement)) document.activeElement.click()
+    if (pressed(PAD.B)) menuBack()
+    if (pressed(PAD.HOME)) resume()
+    comboSince = Infinity // Select+Start has to be let go before it counts again
+  } else if (game.player.running) {
+    if (pressed(PAD.HOME)) openMenu(true)
+    if (down[PAD.SELECT] && down[PAD.START]) {
+      if (comboSince === null) comboSince = now
+      else if (now - comboSince > 1000) {
+        comboSince = Infinity // until they let go
+        openMenu(true)
+      }
+    } else {
+      comboSince = null
+    }
+  }
+}
+
+requestAnimationFrame(pollPads)
 
 menuButton.addEventListener('click', (event) => {
   event.stopPropagation()
@@ -372,31 +698,55 @@ function reset () {
 }
 
 $('resume').addEventListener('click', resume)
-$('reset').addEventListener('click', reset)
+// Reset and start over ask first. The question replaces the menu's options,
+// with cancel focused; cancel (or Esc, or B) goes back to the button.
+let confirmed = null
+let askedFrom = null
+
+function ask (from, question, answer, destructive, action) {
+  askedFrom = from
+  confirmed = action
+  $('confirm-text').textContent = question
+  $('confirm-yes').textContent = answer
+  $('confirm-yes').classList.toggle('destructive', destructive)
+  hide($('options'))
+  show($('confirm'))
+  $('confirm-no').focus({ preventScroll: true })
+}
+
+$('confirm-no').addEventListener('click', function () {
+  hide($('confirm'))
+  show($('options'))
+  askedFrom.focus({ preventScroll: true })
+})
+
+$('confirm-yes').addEventListener('click', () => confirmed())
+
+$('reset').addEventListener('click', function () {
+  ask(this, "Restart the game? Anything since the game's own last save will be lost.", 'reset', false, reset)
+})
 
 $('delete-save').addEventListener('click', function () {
-  const { rom, extension, md5 } = lastGame
-  hide(menu)
-  show(loading)
-  stopGame()
-  removeAllSaves(md5).then(() => playOrFail(rom, extension))
+  ask(this, "Start over? This deletes all saves for this game, including its in-game save, and can't be undone.", 'start over', true, function () {
+    const { rom, extension, md5 } = lastGame
+    hide(menu)
+    show(loading)
+    stopGame()
+    removeAllSaves(md5).then(() => playOrFail(rom, extension, lastGame.title))
+  })
 })
 
 $('mute').addEventListener('click', function () {
   game.player.muted = !game.player.muted
-  this.textContent = game.player.muted ? 'unmute' : 'mute'
-  resume()
+  setMuteLabel()
+})
+
+$('show-controls').addEventListener('click', function () {
+  setControlsOpen(hidden($('controls')))
 })
 
 $('save').addEventListener('click', function () {
-  const blob = new Blob([game.player.saveState()], { type: 'application/octet-stream' })
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob)
-  a.download = game.md5 + '.' + game.name + '.sav'
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+  download(game.player.saveState(), game.md5 + '.' + game.name + '.sav')
 })
 
 $('load').addEventListener('click', () => savechooser.click())
@@ -424,7 +774,7 @@ $('retry').addEventListener('click', function () {
   stopGame()
   hide(errorScreen)
   show(loading)
-  playOrFail(lastGame.rom, lastGame.extension)
+  playOrFail(lastGame.rom, lastGame.extension, lastGame.title)
 })
 
 $('try-another').addEventListener('click', function () {
@@ -439,7 +789,15 @@ $('delete-and-retry').addEventListener('click', function () {
   stopGame()
   hide(errorScreen)
   show(loading)
-  removeSnapshot(md5).then(() => playOrFail(rom, extension))
+  setSnapshotAside(md5).then(() => playOrFail(rom, extension, lastGame.title))
+})
+
+$('download-snapshot').addEventListener('click', function () {
+  const { md5 } = lastGame
+  localForage.getItem(md5).then(function (snapshot) {
+    if (snapshot == null) return
+    download(stateOf(snapshot), md5 + '.' + (snapshot.core || 'old') + '.sav')
+  }, console.error)
 })
 
 // Picking a game
@@ -450,6 +808,11 @@ chooser.addEventListener('change', function () {
   this.value = ''
   load(file)
 })
+
+// Clicks on these shouldn't open the file picker like the rest of the drop zone.
+for (const id of ['sources', 'help', 'help-text']) {
+  $(id).addEventListener('click', (event) => event.stopPropagation())
+}
 
 draghint.addEventListener('click', function () {
   draghint.classList.add('hover')
@@ -482,7 +845,7 @@ window.addEventListener('error', function (event) {
   if (game && hidden(errorScreen)) {
     game.player.stop()
     clearInterval(autosaver)
-    showError('The game crashed.', { deleteSave: true })
+    showError('The game crashed.', { restart: true })
   } else {
     toast('Something went wrong. Check the console for details.')
   }

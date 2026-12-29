@@ -2,25 +2,107 @@
   "extensions": {
     "gb": "gambatte",
     "gbc": "gambatte",
-    "smc": "snes9x-next",
-    "fig": "snes9x-next",
-    "sfc": "snes9x-next",
-    "swc": "snes9x-next",
-    "gba": "vba-next",
-    "nes": "quicknes",
-    "sms": "picodrive",
-    "gen": "picodrive",
-    "smd": "picodrive",
-    "md": "picodrive",
+    "gba": "mgba",
+    "nes": "nestopia",
+    "smc": "snes9x",
+    "fig": "snes9x",
+    "sfc": "snes9x",
+    "swc": "snes9x",
+    "sms": "genesis_plus_gx",
+    "gg": "genesis_plus_gx",
+    "gen": "genesis_plus_gx",
+    "smd": "genesis_plus_gx",
+    "md": "genesis_plus_gx",
     "32x": "picodrive",
     "mgw": "gw",
-    "vec": "vecx"
+    "vec": "vecx",
+    "pce": "beetle_pce_fast",
+    "a26": "stella2014",
+    "a78": "prosystem",
+    "ngp": "beetle_ngp",
+    "ngc": "beetle_ngp",
+    "ws": "beetle_wswan",
+    "wsc": "beetle_wswan",
+    "vb": "beetle_vb",
+    "vboy": "beetle_vb",
+    "min": "pokemini",
+    "tzx": "fuse",
+    "tap": "fuse",
+    "z80": "fuse",
+    "sna": "fuse",
+    "szx": "fuse"
   },
   "overlays": {
     "gambatte": "./overlays/gamepads/gameboy/",
-    "vba-next": "./overlays/gamepads/gba/",
-    "snes9x-next": "./overlays/gamepads/snes/",
-    "quicknes": "./overlays/gamepads/nes/"
+    "mgba": "./overlays/gamepads/gba/",
+    "snes9x": "./overlays/gamepads/snes/",
+    "nestopia": "./overlays/gamepads/nes/"
+  },
+  "controls": {
+    "genesis_plus_gx": {
+      "keys": {
+        "65": "2",
+        "66": "0",
+        "67": "1",
+        "88": "4",
+        "89": "3",
+        "90": "5",
+        "49": "0",
+        "50": "1"
+      },
+      "labels": {
+        "default": [
+          [
+            "A B C",
+            "A B C keys"
+          ],
+          [
+            "X Y Z",
+            "X Y Z keys"
+          ],
+          [
+            "D-pad",
+            "arrow keys"
+          ],
+          [
+            "Start",
+            "Enter"
+          ],
+          [
+            "Mode",
+            "Shift"
+          ]
+        ],
+        "sms": [
+          [
+            "1 2",
+            "1 2 keys"
+          ],
+          [
+            "D-pad",
+            "arrow keys"
+          ],
+          [
+            "Pause",
+            "Enter"
+          ]
+        ],
+        "gg": [
+          [
+            "1 2",
+            "1 2 keys"
+          ],
+          [
+            "D-pad",
+            "arrow keys"
+          ],
+          [
+            "Start",
+            "Enter"
+          ]
+        ]
+      }
+    }
   },
   "keys": {
     "8": "8",

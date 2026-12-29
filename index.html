@@ -15,8 +15,14 @@
         <div id="draghint" class="screen draghint hidden">
             <div class="dropzone">
                 <h1>drag a game here to play</h1>
-                <p>or click to choose a file</p>
-                <p id="formats" class="formats"></p>
+            </div>
+            <div class="footer">
+                <p class="formats"><a id="sources" href="vendor/SOURCES.txt">emulator source and licenses</a></p>
+                <button id="help" class="help" aria-label="help" aria-describedby="help-text">?</button>
+                <div id="help-text" class="help-text" role="tooltip">
+                    <p>Drop a game here, or click anywhere to choose a file. Zip, 7z, tar, gz and xz files work too.</p>
+                    <p id="formats" class="formats"></p>
+                </div>
             </div>
         </div>
 
@@ -27,8 +33,9 @@
                 <h1>something went wrong</h1>
                 <p id="error-message"></p>
                 <div id="clear-save" class="hidden">
-                    <p>A broken save state can cause this. You can restart from the game's own last save instead (or from the beginning, if the game doesn't save). The save state will be deleted.</p>
+                    <p>You can restart from the game's own last save instead (or from the beginning, if the game doesn't save). The save state is kept, and you can download a copy.</p>
                     <button id="delete-and-retry">restart from in-game save</button>
+                    <button id="download-snapshot">download save state</button>
                 </div>
                 <button id="retry" class="hidden">try again</button>
                 <button id="try-another">try another game</button>
@@ -41,23 +48,34 @@
 
         <div id="menu" class="screen center menu hidden">
             <div class="panel">
-                <h1>paused</h1>
-                <div class="options">
-                    <button id="resume">resume</button>
-                    <button id="reset">reset</button>
-                    <button id="save">download save</button>
-                    <button id="load">load save</button>
-                    <button id="delete-save">delete save</button>
-                    <button id="mute">mute</button>
+                <h1 id="game-title" class="title"></h1>
+                <p class="subtitle">paused</p>
+                <div id="options" class="options">
+                    <button id="resume" class="primary">resume</button>
+                    <div class="group">
+                        <button id="reset" class="text">reset</button>
+                        <button id="mute" class="text" aria-pressed="false">sound on</button>
+                    </div>
+                    <div class="group">
+                        <button id="save" class="text">download save</button>
+                        <button id="load" class="text">load save</button>
+                        <button id="delete-save" class="text danger">start over</button>
+                    </div>
+                    <button id="show-controls" class="text small" aria-expanded="false" aria-controls="controls">controls</button>
+                    <table id="controls" class="controls hidden">
+                        <tr><td>A B X Y</td><td>A B X Y keys</td></tr>
+                        <tr><td>L R</td><td>L R keys</td></tr>
+                        <tr><td>D-pad</td><td>arrow keys</td></tr>
+                        <tr><td>Start</td><td>Enter</td></tr>
+                        <tr><td>Select</td><td>Shift</td></tr>
+                        <tr><td>Menu</td><td>Esc or right-click; on a gamepad, Home or hold Select+Start</td></tr>
+                    </table>
                 </div>
-                <table class="controls">
-                    <tr><td>A B X Y</td><td>A B X Y keys</td></tr>
-                    <tr><td>L R</td><td>L R keys</td></tr>
-                    <tr><td>D-pad</td><td>arrow keys</td></tr>
-                    <tr><td>Start</td><td>Enter</td></tr>
-                    <tr><td>Select</td><td>Shift</td></tr>
-                    <tr><td>Menu</td><td>Esc or right-click</td></tr>
-                </table>
+                <div id="confirm" class="options hidden">
+                    <p id="confirm-text"></p>
+                    <button id="confirm-yes" class="primary"></button>
+                    <button id="confirm-no" class="text">cancel</button>
+                </div>
             </div>
         </div>
 

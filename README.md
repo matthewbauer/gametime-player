@@ -8,17 +8,56 @@ A running demo is available at https://matthewbauer.us/gametime-player/. There's
 
 ## Installing
 
-The easiest way requires Node and Git.
+You need [Nix](https://nixos.org) with flakes.
 
 ```sh
-git clone https://github.com/matthewbauer/gametime-player.git
+git clone --recursive https://github.com/matthewbauer/gametime-player.git
 cd gametime-player
-npm install
-npm start
+nix build -o vendor
+nix run .#serve
 ```
 
-That opens [localhost:8080](http://localhost:8080) in your browser.
+Then open [localhost:8080](http://localhost:8080).
 
-There's no build step. `npm install` copies the libraries and emulator cores
-into `vendor/` as ES modules (see `scripts/vendor.js`), and the page loads them
-directly. To deploy, publish the repo as-is along with `vendor/`.
+`nix build` compiles the emulator cores to WebAssembly with Emscripten, using
+the sources nixpkgs pins for its own libretro cores, and puts them in `vendor/`
+along with the few JavaScript libraries the page uses. The page itself has no
+build step. To deploy, publish the repo with `vendor/` copied in
+(`cp -rL vendor <site>/`).
+
+Other useful commands:
+
+```sh
+nix build .#mgba     # just one core
+nix flake check      # run the tests
+nix develop          # a shell with emscripten, node and python
+```
+
+`bench.html` times each core (open it while `nix run .#serve` is running).
+`nix build .#gambatte-asmjs` builds Gambatte as plain JavaScript instead of
+WebAssembly, for comparison.
+
+## Cores
+
+| System | Core |
+|---|---|
+| Game Boy, Game Boy Color | Gambatte |
+| Game Boy Advance | mGBA |
+| NES | Nestopia |
+| SNES | Snes9x |
+| Master System, Game Gear, Genesis / Mega Drive | Genesis Plus GX |
+| 32X | PicoDrive |
+| Game & Watch | gw |
+| Vectrex | vecx |
+| PC Engine / TurboGrafx-16 | Beetle PCE Fast |
+| Atari 2600 | Stella 2014 |
+| Atari 7800 | ProSystem |
+| Neo Geo Pocket (Color) | Beetle NeoPop |
+| WonderSwan (Color) | Beetle WonderSwan |
+| Virtual Boy | Beetle VB |
+| Pokémon Mini | PokeMini |
+| ZX Spectrum | Fuse |
+
+Snes9x, Genesis Plus GX and PicoDrive are free for non-commercial use only.
+The build writes `vendor/SOURCES.txt`, which lists each core's license and the
+exact upstream source it was built from; the page links to it.
