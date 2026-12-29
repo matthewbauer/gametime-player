@@ -213,7 +213,7 @@
           # The whole static site, ready to publish: the page, vendor/, and the
           # overlay folders settings.json uses. The overlays are a git submodule,
           # which flakes leave out unless asked: nix build '.?submodules=1#site'.
-          site =
+          mkSite = { requireOverlays }:
             let
               settings = builtins.fromJSON (builtins.readFile ./settings.json);
               overlays = map (dir: ./. + "/${lib.removePrefix "./" (lib.removeSuffix "/" dir)}")
@@ -229,7 +229,7 @@
             in
             # Fail when building rather than evaluating, so `nix flake check`
             # still works without the submodule.
-            pkgs.runCommand "gametime-player-site" { } (if missing != [ ] then ''
+            pkgs.runCommand "gametime-player-site" { } (if requireOverlays && missing != [ ] then ''
               echo "the overlays submodule is missing; build with: nix build '.?submodules=1#site'" >&2
               exit 1
             '' else ''
@@ -237,9 +237,30 @@
               chmod -R u+w $out
               cp -r ${vendor} $out/vendor
             '');
+          site = mkSite { requireOverlays = true; };
+
+          # The browser tests (tests/browser.mjs) in headless Chromium, against
+          # the site served at /gametime-player/. Without the overlays submodule
+          # the touch overlay test is skipped.
+          browserTests = pkgs.runCommand "gametime-player-browser-tests" {
+            nativeBuildInputs = with pkgs; [ nodejs zip _7zz gnutar gzip xz ];
+            chromium = pkgs.playwright-driver.browsers.override {
+              withChromium = false;
+              withChromiumHeadlessShell = true;
+              withFirefox = false;
+              withWebkit = false;
+              withFfmpeg = false;
+            };
+          } ''
+            export HOME=$TMPDIR
+            bash ${./tests}/fixtures.sh $TMPDIR/fixtures
+            node ${./tests}/browser.mjs ${mkSite { requireOverlays = false; }} $TMPDIR/fixtures \
+              $(echo $chromium/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell)
+            touch $out
+          '';
         in
         cores // {
-          inherit libs vendor sevenzip site;
+          inherit libs vendor sevenzip site browserTests;
           default = vendor;
           # asm.js (no WebAssembly) build of one core, to compare speed with.
           gambatte-asmjs = mkCore { name = "gambatte"; makefile = "Makefile.libretro"; wasm = false; };
@@ -266,10 +287,12 @@
       });
 
       checks = forAllSystems (pkgs: {
-        test = pkgs.runCommand "gametime-player-test" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+        browser = self.packages.${pkgs.stdenv.hostPlatform.system}.browserTests;
+        get-extension = pkgs.runCommand "gametime-player-get-extension" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+          mkdir tests
           cp ${./utils.js} utils.js
-          cp ${./test.js} test.js
-          node --test test.js
+          cp ${./tests/get-extension.test.mjs} tests/get-extension.test.mjs
+          node --test tests/get-extension.test.mjs
           touch $out
         '';
       });

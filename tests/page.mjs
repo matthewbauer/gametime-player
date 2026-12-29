@@ -1,0 +1,486 @@
+// Tests that run inside the page, driven by tests/browser.mjs. Each test gets a
+// fresh browser profile. A test has one `run`, or several `steps` that run one
+// after another on freshly loaded pages in the same profile (so saves carry
+// over); whatever a step returns as `next` is passed to the following step.
+//
+// A test returns an object of checks; anything other than true is a failure.
+// The helpers below are in scope for every test.
+
+export const helpers = `
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const $ = (id) => document.getElementById(id)
+const vis = (id) => !$(id).classList.contains('hidden')
+const menuOpen = () => vis('menu') && !$('menu').classList.contains('closing')
+const fixture = async (name) => new Uint8Array(await (await fetch('/fixtures/' + name)).arrayBuffer())
+const storage = async () => (await import('./vendor/localforage.js')).default
+const md5Of = async (data) => (await import('./vendor/spark-md5.js')).default.ArrayBuffer.hash(data)
+async function ready () {
+  for (let i = 0; i < 100 && !$('formats').textContent; i++) await sleep(100)
+}
+function drop (data, name) {
+  const files = new DataTransfer()
+  files.items.add(new File([data], name))
+  const event = new DragEvent('drop', { dataTransfer: files, cancelable: true, bubbles: true })
+  window.dispatchEvent(event)
+  return event
+}
+function key (type, name, which, extra) {
+  const event = new KeyboardEvent(type, { key: name, cancelable: true, bubbles: true, ...extra })
+  Object.defineProperty(event, 'which', { get: () => which })
+  window.dispatchEvent(event)
+  return event
+}
+// Waits for n animation frames. The page reads gamepads once a frame, so
+// holding a button for a few frames is sure to be seen, however slow the
+// machine.
+function frames (n = 3) {
+  return new Promise((resolve) => {
+    const next = () => (--n > 0 ? requestAnimationFrame(next) : resolve())
+    requestAnimationFrame(next)
+  })
+}
+// A pretend gamepad: press(i, true/false), tap(i), and stick(y) for the
+// left stick's vertical axis.
+function gamepad () {
+  const pad = { id: 'test', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: [...Array(17)].map(() => ({ pressed: false, value: 0 })) }
+  navigator.getGamepads = () => [pad]
+  const press = (i, down) => { pad.buttons[i].pressed = down; pad.buttons[i].value = down ? 1 : 0 }
+  return {
+    pad,
+    press,
+    tap: async (i) => { press(i, true); await frames(); press(i, false); await frames() },
+    stick: async (y) => { pad.axes[1] = y; await frames(); pad.axes[1] = 0; await frames() }
+  }
+}
+// Replaces requestAnimationFrame with a clock the test advances by hand, so
+// frame counts don't depend on how fast the machine is. Callbacks already
+// waiting on the real one move over the next time they ask for a frame.
+function fakeFrames () {
+  const real = { request: window.requestAnimationFrame, cancel: window.cancelAnimationFrame }
+  let waiting = new Map()
+  let id = 0
+  let now = null // set on the first tick, after any real frames still in flight
+  window.requestAnimationFrame = (callback) => { waiting.set(++id, callback); return id }
+  window.cancelAnimationFrame = (frame) => waiting.delete(frame)
+  return {
+    async settle () { await sleep(100) },
+    tick (ms) {
+      now = (now ?? performance.now()) + ms
+      const due = waiting
+      waiting = new Map()
+      for (const callback of due.values()) callback(now)
+    },
+    // Back to real frames, taking the waiting callbacks along.
+    restore () {
+      window.requestAnimationFrame = real.request
+      window.cancelAnimationFrame = real.cancel
+      for (const callback of waiting.values()) real.request.call(window, callback)
+      waiting = new Map()
+    }
+  }
+}
+// The fake core counts frames; this says whether it's still running.
+async function running () {
+  const before = globalThis.__fake.runs
+  await sleep(150)
+  return globalThis.__fake.runs > before
+}
+`
+
+export const tests = []
+
+tests.push({
+  name: 'drop screen',
+  async run () {
+    await ready()
+    let pickerOpened = false
+    HTMLInputElement.prototype.click = () => { pickerOpened = true }
+    const help = $('help-text')
+    const hiddenAtFirst = getComputedStyle(help).visibility === 'hidden'
+    $('help').focus()
+    await sleep(250)
+    const shownOnFocus = getComputedStyle(help).visibility === 'visible'
+    $('help').click()
+    help.click()
+    $('sources').addEventListener('click', (event) => event.preventDefault(), { once: true })
+    $('sources').click()
+    return {
+      'file types listed': /\.gb\b/.test($('formats').textContent) && /\.7z\b/.test($('formats').textContent) && /\.xz\b/.test($('formats').textContent),
+      'help shows on focus': hiddenAtFirst && shownOnFocus,
+      'help and source link leave the file picker alone': !pickerOpened,
+      'SOURCES.txt is there': (await fetch($('sources').href)).ok
+    }
+  }
+})
+
+tests.push({
+  name: 'game flow (fake core)',
+  async run () {
+    await ready()
+    const log = {}
+    const check = (name, ok) => { log[name] = Boolean(ok) }
+    const st = globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
+    const lf = await storage()
+
+    drop(new Uint8Array([1, 2, 3]), 'notes.txt'); await sleep(300)
+    check('unsupported file: message, no save options', vis('error') && /doesn't look like a game/.test($('error-message').textContent) && !vis('clear-save'))
+    $('try-another').click(); await sleep(100)
+
+    st.reject = true
+    drop(new Uint8Array([1, 2, 3]), 'game.fake'); await sleep(800)
+    check('rejected game: own message, no canvas', /didn't load/.test($('error-message').textContent) && !vis('clear-save') && !document.querySelector('canvas'))
+    st.reject = false
+    $('try-another').click(); await sleep(100)
+
+    drop(new Uint8Array([1, 2, 3]), 'game.fake'); await sleep(1000)
+    check('plays: running, one canvas, menu button', await running() && document.querySelectorAll('canvas').length === 1 && vis('menu-button'))
+    check('canvas sized to the frame (row padding cropped)', document.querySelector('canvas').width === 160 && document.querySelector('canvas').height === 144)
+
+    key('keydown', 'a', 65); await sleep(100)
+    check('A key presses libretro A', st.input[8] === 1 && st.input[0] === 0)
+    key('keyup', 'a', 65); key('keydown', 'b', 66); await sleep(100)
+    check('B key presses libretro B', st.input[0] === 1 && st.input[8] === 0)
+    key('keyup', 'b', 66); key('keydown', 'Enter', 13); await sleep(100)
+    check('Enter presses Start', st.input[3] === 1)
+    key('keyup', 'Enter', 13); await sleep(100)
+    check('keys released', st.input.every((v) => v === 0))
+    check('browser shortcuts pass through', !key('keydown', 'r', 82, { metaKey: true }).defaultPrevented)
+
+    const dropped = drop(new Uint8Array([4]), 'other.fake'); await sleep(300)
+    check('dropping while playing is ignored', dropped.defaultPrevented && document.querySelectorAll('canvas').length === 1)
+
+    key('keydown', 'Escape', 27); await sleep(50)
+    check('Esc opens the menu and pauses', vis('menu') && !(await running()))
+    key('keydown', 'Escape', 27); await sleep(250)
+    check('Esc again resumes', !vis('menu') && await running())
+    window.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true, bubbles: true })); await sleep(50)
+    check('right-click opens the menu', vis('menu') && !(await running()))
+    $('resume').click(); await sleep(50)
+    check('resume', await running() && vis('overlay'))
+
+    $('menu-button').click(); $('mute').click(); await sleep(50)
+    check('sound off keeps the menu open', $('mute').textContent === 'sound off' && menuOpen() && !(await running()))
+    $('mute').click(); await sleep(50)
+    check('sound on', $('mute').textContent === 'sound on')
+    $('resume').click(); await sleep(250)
+
+    $('menu-button').click(); $('reset').click(); await sleep(50)
+    check('reset asks first', st.resets === 0 && vis('confirm') && /Restart the game/.test($('confirm-text').textContent))
+    $('confirm-yes').click(); await sleep(250)
+    check('reset', st.resets === 1 && await running())
+
+    const clock = fakeFrames(); await clock.settle()
+    const before = st.runs
+    for (let i = 0; i < 60; i++) clock.tick(1000 / 60)
+    const fps = st.runs - before
+    check('one game loop: 60 frames in a second of 60 Hz refreshes (got ' + fps + ')', fps >= 58 && fps <= 61)
+    clock.restore(); await sleep(100) // let the game loop pick up real frames again
+
+    $('menu-button').click(); await sleep(300)
+    const md5 = await md5Of(new Uint8Array([1, 2, 3]).buffer)
+    const saved = await lf.getItem(md5)
+    check('opening the menu saves a snapshot, tagged with its core', saved && saved.core === 'fake' && saved.state.length === 3 && saved.state[0] === 9 && saved.saved > 0)
+    const anchors = document.querySelectorAll('a').length
+    $('save').click(); await sleep(50)
+    check('download save leaves no stray links', document.querySelectorAll('a').length === anchors)
+    $('resume').click(); await sleep(250)
+
+    const alerts = []
+    window.alert = (message) => alerts.push(message)
+    st.crash = true; await sleep(400)
+    const atCrash = st.runs; await sleep(400)
+    check('crash: error screen once, loop stopped, no alerts', /crashed/.test($('error-message').textContent) && st.runs === atCrash && alerts.length === 0 && vis('clear-save'))
+    st.crash = false
+    $('delete-and-retry').click(); await sleep(1000)
+    check('restart from in-game save: running again', await running() && document.querySelectorAll('canvas').length === 1 && !vis('error'))
+
+    st.crash = true; await sleep(300); st.crash = false
+    $('try-another').click(); await sleep(100)
+    check('try another game: canvas gone, drop zone back', !document.querySelector('canvas') && vis('draghint'))
+
+    await lf.setItem(md5, new Uint8Array([1]))
+    st.badSave = true
+    drop(new Uint8Array([1, 2, 3]), 'game.fake'); await sleep(1000)
+    check('broken save state: restart and download offered', /can't be loaded/.test($('error-message').textContent) && vis('clear-save') && vis('download-snapshot') && !document.querySelector('canvas'))
+    st.badSave = false
+    $('delete-and-retry').click(); await sleep(1000)
+    check('broken save state: restart runs', await running() && !vis('error'))
+    check('broken save state: kept as .old', (await lf.getItem(md5 + '.old')) !== null && (await lf.getItem(md5)) === null)
+    return log
+  }
+})
+
+tests.push({
+  name: 'menu: keyboard, gamepad and confirmations (fake core)',
+  async run () {
+    await ready()
+    const st = globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
+    const { press, tap, stick } = gamepad()
+    drop(new Uint8Array([5, 6]), 'Some Game (USA).fake'); await sleep(1000)
+    const log = {}
+
+    key('keydown', 'Escape', 27); await sleep(300)
+    log['title is the file name'] = $('game-title').textContent === 'Some Game (USA)'
+    log['resume focused'] = document.activeElement === $('resume')
+    log['delete option shown once there is a save'] = vis('delete-save')
+    key('keydown', 'ArrowDown', 40)
+    const first = document.activeElement.id
+    key('keydown', 'ArrowDown', 40)
+    log['arrow keys move through the menu'] = first === 'reset' && document.activeElement.id === 'mute'
+    $('show-controls').click()
+    log['controls expand'] = vis('controls') && $('show-controls').getAttribute('aria-expanded') === 'true'
+
+    $('delete-save').click(); await sleep(50)
+    log['start over asks, cancel focused'] = vis('confirm') && /Start over/.test($('confirm-text').textContent) && $('confirm-yes').classList.contains('destructive') && document.activeElement.id === 'confirm-no'
+    key('keydown', 'Escape', 27); await sleep(50)
+    log['Esc backs out of the question'] = vis('options') && !vis('confirm') && document.activeElement.id === 'delete-save' && menuOpen()
+    key('keydown', 'Escape', 27); await sleep(300)
+    log['Esc closes the menu'] = !menuOpen()
+
+    await tap(16); await sleep(150)
+    log['gamepad Home opens the menu'] = menuOpen() && document.activeElement.id === 'resume'
+    await tap(13)
+    const down = document.activeElement.id
+    await stick(-1)
+    log['D-pad and stick move'] = down === 'reset' && document.activeElement.id === 'resume'
+    await tap(13); await tap(0); await sleep(50)
+    log['A chooses (reset asks)'] = vis('confirm')
+    await tap(1); await sleep(50)
+    log['B backs out'] = vis('options') && menuOpen() && st.resets === 0
+    await tap(1); await sleep(250)
+    log['B again resumes'] = !menuOpen()
+
+    // Resume with the bottom button (libretro B) and keep holding it.
+    await tap(16); await sleep(150)
+    press(0, true); await frames(); await sleep(200)
+    log['pressing on resume closes the menu'] = !menuOpen()
+    log['the held button stays out of the game'] = st.input[0] === 0
+    press(0, false); await frames(); await sleep(100); press(0, true); await frames(); await sleep(100)
+    log['a fresh press reaches the game'] = st.input[0] === 1
+    press(0, false); await sleep(100)
+
+    press(8, true); press(9, true); await sleep(300); press(8, false); press(9, false); await sleep(200)
+    log['a quick Select+Start does nothing'] = !menuOpen()
+    press(8, true); press(9, true); await sleep(1300)
+    log['holding Select+Start opens the menu'] = menuOpen()
+    await tap(1); await sleep(1500)
+    log['still holding it does not reopen'] = !menuOpen()
+    press(8, false); press(9, false)
+    return log
+  }
+})
+
+tests.push({
+  name: 'per-core key maps (Genesis layout on the fake core)',
+  async run () {
+    await ready()
+    const st = globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
+    drop(new Uint8Array([7]), 'g.fakegenesis'); await sleep(1000)
+    const pressed = async (name, which) => {
+      key('keydown', name, which); await sleep(80)
+      const ids = st.input.map((v, i) => v ? i : -1).filter((i) => i >= 0)
+      key('keyup', name, which); await sleep(50)
+      return ids.join()
+    }
+    // libretro ids: B 0, Y 1, Select 2, Start 3, A 8, X 9, L 10, R 11
+    const log = {
+      'A key -> Genesis A (libretro Y)': await pressed('a', 65) === '1',
+      'B key -> Genesis B (libretro B)': await pressed('b', 66) === '0',
+      'C key -> Genesis C (libretro A)': await pressed('c', 67) === '8',
+      'X Y Z keys -> libretro L X R': [await pressed('x', 88), await pressed('y', 89), await pressed('z', 90)].join(' ') === '10 9 11'
+    }
+    key('keydown', 'Escape', 27); await sleep(200)
+    log['Genesis labels'] = [...$('controls').rows].map((row) => row.cells[0].textContent).join(' | ') === 'A B C | X Y Z | D-pad | Start | Mode | Menu'
+    return log
+  }
+})
+
+// The player reads the core's frame rate when the game loads, so one game per
+// rate. Each checks one second of screen refreshes at several screen rates.
+for (const core of [75, 60, 50]) {
+  tests.push({
+    name: `frame pacing (fake core at ${core} fps)`,
+    args: core,
+    async run (core) {
+      await ready()
+      const clock = fakeFrames()
+      const st = globalThis.__fake = { runs: 0, resets: 0, format: '1555', fps: core }
+      drop(new Uint8Array([8, core]), 'g.fake'); await sleep(1000)
+      const log = {}
+      for (const screen of [60, 120, 144]) {
+        for (let i = 0; i < screen; i++) clock.tick(1000 / screen) // settle
+        const before = st.runs
+        for (let i = 0; i < screen; i++) clock.tick(1000 / screen)
+        const ran = st.runs - before
+        log[`${screen} Hz screen (ran ${ran})`] = Math.abs(ran - core) <= 2
+      }
+      return log
+    }
+  })
+}
+
+tests.push({
+  name: 'a core that fails to download',
+  async run () {
+    await ready()
+    drop(new Uint8Array([9]), 'g.gone'); await sleep(1500)
+    return { 'download error with try again': /Couldn't download the emulator/.test($('error-message').textContent) && vis('retry') && !vis('clear-save') }
+  }
+})
+
+// Every core, with its test program from tests/roms.mjs.
+const coreFixtures = {
+  'test.gb': 'gambatte',
+  'test.gba': 'mgba',
+  'test.nes': 'nestopia',
+  'test.sfc': 'snes9x',
+  'test.md': 'genesis_plus_gx',
+  'test.32x': 'picodrive',
+  'test.vec': 'vecx',
+  'test.pce': 'beetle_pce_fast',
+  'test.a26': 'stella2014',
+  'test.a78': 'prosystem',
+  'test.ngp': 'beetle_ngp',
+  'test.ws': 'beetle_wswan',
+  'test.vb': 'beetle_vb',
+  'test.min': 'pokemini',
+  'test.z80': 'fuse'
+}
+
+for (const [file, core] of Object.entries(coreFixtures)) {
+  tests.push({
+    name: `${core} runs ${file}`,
+    args: { file, core },
+    async run ({ file, core }) {
+      await ready()
+      const data = await fixture(file)
+      drop(data, file); await sleep(2500)
+      const canvas = document.querySelector('canvas')
+      const ok = Boolean(canvas) && !vis('error')
+      let snapshot = null
+      if (ok) {
+        $('menu-button').click(); await sleep(400)
+        snapshot = await (await storage()).getItem(await md5Of(data.buffer))
+      }
+      return {
+        'plays': ok || 'error: ' + $('error-message').textContent,
+        'draws frames': ok && canvas.width > 0 && !(canvas.width === 300 && canvas.height === 150),
+        'snapshot saved, tagged with the core': Boolean(snapshot && snapshot.core === core && snapshot.state.length > 0)
+      }
+    }
+  })
+}
+
+tests.push({
+  name: 'in-game saves survive (gambatte)',
+  steps: [
+    async function () {
+      await ready()
+      drop(await fixture('counter.gb'), 'counter.gb'); await sleep(2000)
+      const md5 = await md5Of((await fixture('counter.gb')).buffer)
+      const battery = await (await storage()).getItem(md5 + '.battery')
+      // fresh cartridge RAM is 0xFF, plus one wraps to 0
+      return { checks: { 'first boot writes the in-game save': battery && battery.core === 'gambatte' && battery.sram.length === 8192 && battery.sram[0] === 0 }, next: md5 }
+    },
+    async function (md5) {
+      await ready()
+      await (await storage()).removeItem(md5) // just the snapshot
+      drop(await fixture('counter.gb'), 'counter.gb'); await sleep(2000)
+      const battery = await (await storage()).getItem(md5 + '.battery')
+      return { checks: { 'without a snapshot, the game boots from its in-game save': battery && battery.sram[0] === 1 }, next: md5 }
+    },
+    async function (md5) {
+      await ready()
+      const lf = await storage()
+      await lf.setItem(md5, { core: 'mgba', coreVersion: 'x', saved: 1, state: new Uint8Array(10) })
+      drop(await fixture('counter.gb'), 'counter.gb'); await sleep(1500)
+      const offered = /can't be loaded/.test($('error-message').textContent) && vis('clear-save') && vis('download-snapshot')
+      $('delete-and-retry').click(); await sleep(2000)
+      const battery = await lf.getItem(md5 + '.battery')
+      return {
+        checks: {
+          'a snapshot from another core is refused, with options': offered,
+          'restart from in-game save boots from it': battery && battery.sram[0] === 2 && !vis('error'),
+          'the refused snapshot is kept': (await lf.getItem(md5 + '.old')) !== null
+        },
+        next: md5
+      }
+    },
+    async function (md5) {
+      await ready()
+      drop(await fixture('counter.gb'), 'counter.gb'); await sleep(2000)
+      $('menu-button').click(); await sleep(400)
+      $('delete-save').click(); $('confirm-yes').click(); await sleep(2500)
+      const lf = await storage()
+      const battery = await lf.getItem(md5 + '.battery')
+      return { checks: { 'start over deletes everything and boots fresh': battery && battery.sram[0] === 0 && (await lf.getItem(md5 + '.old')) === null && document.querySelectorAll('canvas').length === 1 } }
+    }
+  ]
+})
+
+// Archives made by flake.nix with nixpkgs' zip, 7zz, tar, gzip and xz.
+const archives = {
+  'game.zip': true,
+  'game.7z': true,
+  'solid.7z': true,
+  'game.tar': true,
+  'game.tar.gz': true,
+  'game.tgz': true,
+  'game.tar.xz': true,
+  'game.txz': true,
+  'game.gb.gz': true,
+  'game.gb.xz': true,
+  'longname-gnu.tar': true,
+  'longname-posix.tar': true,
+  'norom.tar': false,
+  'readme.txt.gz': false,
+  'junk.gz': false,
+  'junk.xz': false,
+  'junk.7z': false
+}
+
+for (const [file, plays] of Object.entries(archives)) {
+  tests.push({
+    name: `${file} ${plays ? 'plays' : 'is turned down'}`,
+    args: { file, plays },
+    async run ({ file, plays }) {
+      await ready()
+      drop(await fixture(file), file); await sleep(2000)
+      const played = Boolean(document.querySelector('canvas')) && !vis('error')
+      return plays
+        ? { 'plays the game inside': played || 'error: ' + $('error-message').textContent }
+        : { 'says it is not a game': !played && /doesn't look like a game/.test($('error-message').textContent) }
+    }
+  })
+}
+
+tests.push({
+  name: 'touch overlay (gambatte, phone-sized touch screen)',
+  touch: true,
+  async run () {
+    await ready()
+    drop(await fixture('test.gb'), 'test.gb'); await sleep(2500)
+    const images = [...document.querySelectorAll('#overlay img')]
+    const buttons = [...$('overlay').children].filter((el) => getComputedStyle(el).zIndex === '2')
+    const reachable = buttons.filter((el) => {
+      const box = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+    })
+    const icon = images.find((img) => img.src.endsWith('/rgui.png'))
+    const log = {
+      'overlay images load': images.length > 0 && images.every((img) => img.naturalWidth > 0),
+      'buttons are above the game': buttons.length > 0 && reachable.length === buttons.length,
+      'the overlay menu icon replaces the ... button': Boolean(icon) && getComputedStyle($('menu-button')).display === 'none'
+    }
+    log['no double-tap zoom'] = getComputedStyle(document.documentElement).touchAction === 'manipulation' && getComputedStyle(document.querySelector('canvas')).touchAction === 'none'
+    const button = buttons[0]
+    button.setPointerCapture = () => {} // there's no real pointer to capture
+    button.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, bubbles: true, cancelable: true }))
+    const shown = button.classList.contains('pressed')
+    button.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true }))
+    log['pressing a button shows it'] = shown && !button.classList.contains('pressed')
+    icon.click(); await sleep(300)
+    log['the overlay menu icon opens the menu'] = menuOpen()
+    return log
+  }
+})

@@ -36,8 +36,21 @@ Other useful commands:
 
 ```sh
 nix build .#mgba     # just one core
-nix flake check      # run the tests
+nix flake check      # run the tests, including tests/ in headless Chromium
 nix develop          # a shell with emscripten, node and python
+```
+
+The browser tests (`tests/browser.mjs`) serve the built site at
+`/gametime-player/`, load it in headless Chromium from nixpkgs (software WebGL,
+no display needed), and play test programs from `tests/roms.mjs` on every core,
+plus a fake core for the menus, saves and errors. With the overlays submodule
+checked out (`nix flake check '.?submodules=1'`) they test the touch overlay too.
+To run them by hand against a build:
+
+```sh
+nix build '.?submodules=1#site'
+tests/fixtures.sh /tmp/fixtures
+node tests/browser.mjs result /tmp/fixtures path/to/chrome-headless-shell [name filter]
 ```
 
 `bench.html` times each core (open it while `nix run .#serve` is running).
