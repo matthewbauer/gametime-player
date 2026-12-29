@@ -156,6 +156,36 @@ export function zxSpectrum () {
   return rom
 }
 
+// A Commodore 64 BASIC program: 10 POKE 53280,2:POKE 53281,2:GOTO 10 (a red
+// screen), as a .prg: load address, then the tokenised lines.
+export function c64 () {
+  const start = 0x0801
+  const line = [0x0A, 0x00, 0x97, ...ascii32(' 53280,2:'), 0x97, ...ascii32(' 53281,2:'), 0x89, ...ascii32(' 10'), 0x00]
+  const next = start + 2 + line.length
+  return new Uint8Array([start & 0xFF, start >> 8, next & 0xFF, next >> 8, ...line, 0x00, 0x00])
+}
+
+function ascii32 (text) {
+  return [...text].map((c) => c.charCodeAt(0))
+}
+
+// An Atari 8-bit .xex: LDA #$34; STA 712 (the border colour); JMP to itself,
+// with a run address.
+export function atari800 () {
+  const code = [0xA9, 0x34, 0x8D, 0xC8, 0x02, 0x4C, 0x05, 0x20]
+  const end = 0x2000 + code.length - 1
+  return new Uint8Array([
+    0xFF, 0xFF, 0x00, 0x20, end & 0xFF, end >> 8, ...code,
+    0xE0, 0x02, 0xE1, 0x02, 0x00, 0x20
+  ])
+}
+
+// A TIC-80 cartridge with one chunk, the Lua code (chunk type 5).
+export function tic80 () {
+  const code = ascii32('-- script: lua\nfunction TIC() cls(2) end\n')
+  return new Uint8Array([5, code.length & 0xFF, code.length >> 8, 0, ...code])
+}
+
 // file name -> generator, for every core that can run a test program.
 export const all = {
   'test.gb': gb,
@@ -173,5 +203,8 @@ export const all = {
   'test.ws': wonderSwan,
   'test.vb': virtualBoy,
   'test.min': pokemonMini,
-  'test.z80': zxSpectrum
+  'test.z80': zxSpectrum,
+  'test.prg': c64,
+  'test.xex': atari800,
+  'test.tic': tic80
 }

@@ -7,8 +7,12 @@
 //   crash    throw from retro_run
 //   reject   refuse to load the game
 //   badSave  refuse to load a save state
+//   readsPointer  read the mouse and pointer every frame
+//   rotation  ask (with SET_ROTATION) for the picture turned this many quarter
+//            turns counter-clockwise
 //
-// and read back runs, resets and input (the 16 joypad buttons it last saw).
+// and read back runs, resets and input (the 16 joypad buttons it last saw),
+// plus pointer and mouse when it reads them.
 export default async function createCore () {
   const st = globalThis.__fake || (globalThis.__fake = {})
   Object.assign(st, { runs: 0, resets: 0, format: '1555', ...st })
@@ -62,6 +66,10 @@ export default async function createCore () {
       const p = m._malloc(4)
       dv.setInt32(p, { 1555: 0, 8888: 1, 565: 2 }[st.format], true)
       cb.env(10, p) // SET_PIXEL_FORMAT
+      if (st.rotation) {
+        dv.setInt32(p, st.rotation, true)
+        cb.env(1, p) // SET_ROTATION
+      }
       return 1
     },
     _retro_get_system_av_info (p) {
@@ -74,6 +82,13 @@ export default async function createCore () {
       if (st.crash) throw new Error('fake crash')
       cb.poll()
       st.input = [...Array(16)].map((_, id) => cb.input(0, 1, 0, id) ? 1 : 0)
+      // Like a Sega Pico game: where the pen is and the mouse buttons, wheel
+      // and movement. Only when a test asks, since reading them changes what
+      // a right click does.
+      if (st.readsPointer) {
+        st.pointer = [0, 1, 2].map((id) => cb.input(0, 6, 0, id)) // x, y, pressed
+        st.mouse = [0, 1, 2, 3, 4, 5].map((id) => cb.input(0, 2, 0, id)) // dx, dy, left, right, wheel up, wheel down
+      }
       const bpp = st.format === '8888' ? 4 : 2
       const pitch = (W + PAD) * bpp
       // Left half red, right half green, row padding blue; drawn once.
@@ -97,7 +112,10 @@ export default async function createCore () {
     _retro_reset () { st.resets++ },
     _retro_serialize_size: () => 3,
     _retro_serialize (p) { HEAPU8.set([9, 9, 9], p); return 1 },
-    _retro_unserialize: () => st.badSave ? 0 : 1,
+    _retro_unserialize (p, size) {
+      st.loadedState = [...HEAPU8.subarray(p, p + size)]
+      return st.badSave ? 0 : 1
+    },
     _retro_get_memory_data: () => 0,
     _retro_get_memory_size: () => 0
   }

@@ -13,6 +13,12 @@ const vis = (id) => !$(id).classList.contains('hidden')
 const menuOpen = () => vis('menu') && !$('menu').classList.contains('closing')
 const fixture = async (name) => new Uint8Array(await (await fetch('/fixtures/' + name)).arrayBuffer())
 const storage = async () => (await import('./vendor/localforage.js')).default
+// The state bytes of a stored snapshot (gzipped since snapshots got big).
+async function snapshotState (snapshot) {
+  if (!snapshot.gzip) return new Uint8Array(snapshot.state)
+  const stream = new Blob([snapshot.state]).stream().pipeThrough(new DecompressionStream('gzip'))
+  return new Uint8Array(await new Response(stream).arrayBuffer())
+}
 const md5Of = async (data) => (await import('./vendor/spark-md5.js')).default.ArrayBuffer.hash(data)
 async function ready () {
   for (let i = 0; i < 100 && !$('formats').textContent; i++) await sleep(100)
@@ -97,12 +103,43 @@ function picture () {
   return { left, top, right: left + width, bottom: top + height }
 }
 
+// Waits for a dropped game to start (the big cores take a while to load).
+async function started () {
+  for (let i = 0; i < 300 && vis('loading') && !vis('error'); i++) await sleep(100)
+  await sleep(1500)
+  return Boolean(document.querySelector('canvas')) && !vis('error')
+}
+// How many points across the middle of the N64 demo (cube.z64) are its yellow
+// background. A core drawing with WebGL draws straight onto the canvas while it
+// runs a frame, so copy it in that same task, before the browser clears it.
+async function yellowSamples () {
+  const clock = fakeFrames(); await clock.settle()
+  clock.tick(1000 / 60)
+  const canvas = document.querySelector('canvas')
+  const copy = document.createElement('canvas')
+  copy.width = canvas.width
+  copy.height = canvas.height
+  const context = copy.getContext('2d')
+  context.drawImage(canvas, 0, 0)
+  clock.restore()
+  let yellow = 0
+  for (let x = 40; x < 600; x += 40) {
+    const [r, g, b] = context.getImageData(x, 240, 1, 1).data
+    if (r > 200 && g > 200 && b < 80) yellow++
+  }
+  return yellow
+}
 const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
 const centre = (el) => { const box = el.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2] }
 // A finger on the touch screen, at x, y in page pixels.
 function touch (type, pointerId, x, y) {
   const target = document.elementFromPoint(x, y) || document.body
   target.dispatchEvent(new PointerEvent(type, { pointerId, clientX: x, clientY: y, pointerType: 'touch', bubbles: true, cancelable: true }))
+}
+// The mouse at x, y in page pixels, with these buttons held (1 left, 2 right).
+function mouse (type, x, y, buttons = 0) {
+  const target = document.elementFromPoint(x, y) || document.body
+  target.dispatchEvent(new PointerEvent(type, { pointerId: 1, pointerType: 'mouse', clientX: x, clientY: y, buttons, button: type === 'pointermove' ? -1 : 0, bubbles: true, cancelable: true }))
 }
 function tap (el) {
   touch('pointerdown', 1, ...centre(el))
@@ -204,7 +241,9 @@ tests.push({
     $('menu-button').click(); await sleep(300)
     const md5 = await md5Of(new Uint8Array([1, 2, 3]).buffer)
     const saved = await lf.getItem(md5)
-    check('opening the menu saves a snapshot, tagged with its core', saved && saved.core === 'fake' && saved.state.length === 3 && saved.state[0] === 9 && saved.saved > 0)
+    const savedState = saved && await snapshotState(saved)
+    check('opening the menu saves a snapshot, tagged with its core', saved && saved.core === 'fake' && savedState.join() === '9,9,9' && saved.saved > 0)
+    check('the snapshot is stored gzipped', saved && saved.gzip === true && saved.state[0] === 0x1F && saved.state[1] === 0x8B)
     const anchors = document.querySelectorAll('a').length
     $('save').click(); await sleep(50)
     check('download save leaves no stray links', document.querySelectorAll('a').length === anchors)
@@ -369,7 +408,14 @@ const coreFixtures = {
   'test.ws': 'beetle_wswan',
   'test.vb': 'beetle_vb',
   'test.min': 'pokemini',
-  'test.z80': 'fuse'
+  'test.z80': 'fuse',
+  'test.prg': 'vice_x64',
+  'test.xex': 'atari800',
+  'test.tic': 'tic80',
+  // Downloaded by flake.nix: krom's public-domain N64 demo, and Gridlee, which
+  // its rights holder lets MAME's developers give away.
+  'cube.z64': 'mupen64plus_next',
+  'gridlee.zip': 'mame2003_plus'
 }
 
 for (const [file, core] of Object.entries(coreFixtures)) {
@@ -379,9 +425,9 @@ for (const [file, core] of Object.entries(coreFixtures)) {
     async run ({ file, core }) {
       await ready()
       const data = await fixture(file)
-      drop(data, file); await sleep(2500)
+      drop(data, file)
+      const ok = await started()
       const canvas = document.querySelector('canvas')
-      const ok = Boolean(canvas) && !vis('error')
       let snapshot = null
       if (ok) {
         $('menu-button').click(); await sleep(400)
@@ -390,7 +436,7 @@ for (const [file, core] of Object.entries(coreFixtures)) {
       return {
         'plays': ok || 'error: ' + $('error-message').textContent,
         'draws frames': ok && canvas.width > 0 && !(canvas.width === 300 && canvas.height === 150),
-        'snapshot saved, tagged with the core': Boolean(snapshot && snapshot.core === core && snapshot.state.length > 0)
+        'snapshot saved, tagged with the core': Boolean(snapshot && snapshot.core === core && (await snapshotState(snapshot)).length > 0)
       }
     }
   })
@@ -496,6 +542,151 @@ tests.push({
     log['no double-tap zoom'] = getComputedStyle(document.documentElement).touchAction === 'manipulation' && getComputedStyle(document.querySelector('canvas')).touchAction === 'none'
     icon.click(); await sleep(300)
     log['the overlay menu icon opens the menu'] = menuOpen()
+    return log
+  }
+})
+
+tests.push({
+  name: 'N64 draws with WebGL and resumes from its snapshot (mupen64plus_next)',
+  steps: [
+    async function () {
+      await ready()
+      const data = await fixture('cube.z64')
+      drop(data, 'cube.z64')
+      const checks = {
+        'plays': await started() || 'error: ' + $('error-message').textContent,
+        'the picture is drawn': await yellowSamples() >= 3
+      }
+      $('menu-button').click(); await sleep(1000)
+      checks['the snapshot is saved'] = Boolean(await (await storage()).getItem(await md5Of(data.buffer)))
+      return { checks }
+    },
+    async function () {
+      await ready()
+      drop(await fixture('cube.z64'), 'cube.z64')
+      return {
+        checks: {
+          // The core only takes a state once it has run a frame.
+          'resumes from the snapshot': await started() || 'error: ' + $('error-message').textContent,
+          'and draws': await yellowSamples() >= 3
+        }
+      }
+    }
+  ]
+})
+
+// Stores a snapshot in one of the formats it has had, drops the game, and
+// checks the core got the state; then hands the next format to the next step
+// (each step is a fresh page).
+async function resumeFrom (format) {
+  await ready()
+  const state = new Uint8Array([1, 2, 3])
+  const snapshot = {
+    gzip: async () => ({
+      core: 'fake',
+      coreVersion: 'x',
+      saved: 1,
+      gzip: true,
+      state: new Uint8Array(await new Response(new Blob([state]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())
+    }),
+    uncompressed: async () => ({ core: 'fake', coreVersion: 'x', saved: 1, state }),
+    bare: async () => state // the oldest: just the bytes
+  }[format]
+  const game = new Uint8Array([4, 5, 6])
+  await (await storage()).setItem(await md5Of(game.buffer), await snapshot())
+  const st = globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
+  drop(game, 'resume.fake'); await sleep(1000)
+  const resumed = await running() && !vis('error') && (st.loadedState || []).join() === '1,2,3'
+  return { checks: { [`a ${format} snapshot resumes`]: resumed }, next: { gzip: 'uncompressed', uncompressed: 'bare' }[format] }
+}
+
+tests.push({
+  name: 'snapshots resume, compressed or from before compression (fake core)',
+  args: 'gzip',
+  steps: [resumeFrom, resumeFrom, resumeFrom]
+})
+
+tests.push({
+  name: 'picture turned for an upright arcade screen (fake core)',
+  async run () {
+    await ready()
+    // The fake picture is red on the left, green on the right.
+    globalThis.__fake = { runs: 0, resets: 0, format: '8888', rotation: 1 }
+    drop(new Uint8Array([1, 2, 3]), 'game.fake'); await sleep(1000)
+    const clock = fakeFrames(); await clock.settle()
+    clock.tick(1000 / 60)
+    // Copy the canvas in the same task as the frame, before the browser clears it.
+    const canvas = document.querySelector('canvas')
+    const copy = document.createElement('canvas')
+    copy.width = canvas.width
+    copy.height = canvas.height
+    const context = copy.getContext('2d')
+    context.drawImage(canvas, 0, 0)
+    clock.restore()
+    const colour = (x, y) => {
+      const [r, g] = context.getImageData(x, y, 1, 1).data
+      return r > 200 && g < 50 ? 'red' : g > 200 && r < 50 ? 'green' : `${r},${g}`
+    }
+    return {
+      'upright canvas': canvas.width === 144 && canvas.height === 160,
+      'a quarter turn counter-clockwise puts the left side at the bottom':
+        colour(72, 150) === 'red' && colour(72, 10) === 'green'
+    }
+  }
+})
+
+tests.push({
+  name: 'mouse and pointer (fake core)',
+  async run () {
+    await ready()
+    const st = globalThis.__fake = { runs: 0, resets: 0, format: '1555', readsPointer: true }
+    drop(new Uint8Array([1, 2, 3]), 'game.fake'); await sleep(1000)
+    const clock = fakeFrames(); await clock.settle()
+    const frame = () => { clock.tick(1000 / 60); return { pointer: st.pointer, mouse: st.mouse } }
+    const near = (a, b) => Math.abs(a - b) < 400 // within about 1% of the range
+    const pic = picture()
+    const midX = (pic.left + pic.right) / 2
+    const midY = (pic.top + pic.bottom) / 2
+    const log = {}
+
+    mouse('pointermove', midX, midY)
+    let f = frame()
+    log['the middle of the picture is 0, 0'] = near(f.pointer[0], 0) && near(f.pointer[1], 0) && f.pointer[2] === 0
+    mouse('pointermove', pic.left + 1, pic.bottom - 1)
+    f = frame()
+    log['the bottom left corner is -0x7fff, 0x7fff'] = near(f.pointer[0], -0x7fff) && near(f.pointer[1], 0x7fff)
+
+    mouse('pointerdown', midX, midY, 1)
+    f = frame()
+    log['a left click presses the pointer and the left button'] = f.pointer[2] === 1 && f.mouse[2] === 1 && f.mouse[3] === 0
+    mouse('pointerup', midX, midY, 0)
+    f = frame()
+    log['and lets go'] = f.pointer[2] === 0 && f.mouse[2] === 0
+
+    // The picture is scaled up, so 50 page pixels are fewer game pixels.
+    const gamePixels = 50 * document.querySelector('canvas').width / (pic.right - pic.left)
+    frame()
+    mouse('pointermove', midX + 50, midY)
+    let moved = 0
+    for (let i = 0; i < 3; i++) moved += frame().mouse[0]
+    log['mouse movement arrives in game pixels'] = Math.abs(moved - gamePixels) <= 1
+
+    window.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, cancelable: true }))
+    const wheel = frame().mouse[5]
+    log['the wheel turns once'] = wheel === 1 && frame().mouse[5] === 0
+
+    mouse('pointerdown', midX, midY, 2)
+    const menuEvent = new MouseEvent('contextmenu', { clientX: midX, clientY: midY, bubbles: true, cancelable: true })
+    window.dispatchEvent(menuEvent)
+    f = frame()
+    log['a right click is the right button, not the menu'] = f.mouse[3] === 1 && menuEvent.defaultPrevented && !menuOpen()
+    mouse('pointerup', midX, midY, 0)
+
+    mouse('pointerdown', pic.left - 5, midY, 1)
+    f = frame()
+    log['a click beside the picture is not a press'] = f.pointer[2] === 0 && f.mouse[2] === 0
+    mouse('pointerup', pic.left - 5, midY, 0)
+    clock.restore()
     return log
   }
 })

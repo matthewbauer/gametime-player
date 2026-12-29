@@ -105,8 +105,10 @@ function stopGame () {
 
 // Each game's saves are keyed by the ROM's MD5:
 //   <md5>          a snapshot of the whole emulator, to resume where you left
-//                  off: { core, coreVersion, saved, state }. Older versions
-//                  of this site stored just the state bytes.
+//                  off: { core, coreVersion, saved, state, gzip }, with the
+//                  state gzipped when gzip is true (an N64 state is 16 MB,
+//                  mostly zeros). Older versions of this site stored the state
+//                  uncompressed, or just the state bytes.
 //   <md5>.battery  the cartridge's own save memory: { core, sram, rtc },
 //                  written only when it changes
 //   <md5>.old      a snapshot that couldn't be loaded, kept so it isn't lost
@@ -115,7 +117,16 @@ const batteryKey = (md5) => md5 + '.battery'
 const oldKey = (md5) => md5 + '.old'
 const SNAPSHOT_INTERVAL = 15000
 
-const stateOf = (snapshot) => ArrayBuffer.isView(snapshot) ? snapshot : snapshot.state
+// The state bytes of a stored snapshot, whichever form it's in.
+async function stateOf (snapshot) {
+  if (ArrayBuffer.isView(snapshot)) return snapshot
+  return snapshot.gzip ? gunzip(snapshot.state) : snapshot.state
+}
+
+function gzip (bytes) {
+  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))
+  return new Response(stream).arrayBuffer().then((data) => new Uint8Array(data))
+}
 
 function hasSave (md5) {
   return Promise.all([md5, batteryKey(md5), oldKey(md5)].map((key) => localForage.getItem(key)))
@@ -139,12 +150,15 @@ function writeBattery () {
 
 function writeSnapshot () {
   game.snapshotAt = Date.now()
-  return localForage.setItem(game.md5, {
+  const snapshot = {
     core: game.name,
     coreVersion: game.coreVersion,
     saved: game.snapshotAt,
-    state: game.player.saveState()
-  })
+    gzip: true
+  }
+  const { md5 } = game
+  // Take the state now; compressing it finishes later.
+  return gzip(game.player.saveState()).then((state) => localForage.setItem(md5, { ...snapshot, state }))
 }
 
 function save (snapshot) {
@@ -189,7 +203,7 @@ function download (data, filename) {
 }
 
 async function play (rom, extension, title) {
-  const name = settings.extensions[extension]
+  const name = coreFor(extension)
   const md5 = SparkMD5.ArrayBuffer.hash(rom)
   lastGame = { rom, extension, md5, title }
   const overlayPath = settings.overlays[name]
@@ -215,14 +229,15 @@ async function play (rom, extension, title) {
     const module = await createCore().catch(function (e) {
       throw new CoreDownloadFailed(e.message) // the .wasm file is fetched here
     })
-    player = new Player(canvas, new Core(module), rom, extension)
+    // MAME finds out which game it is from the file's name, so keep it.
+    player = new Player(canvas, new Core(module, settings.options?.[name]), rom, extension, title)
     // In-game saves are raw cartridge memory, the same for any emulator of
     // the system, so they load whatever core wrote them (if the size matches).
     if (battery) player.writeBattery(battery)
     if (snapshot != null) {
       if (snapshot.core && snapshot.core !== name) throw new SnapshotUnusable('saved by ' + snapshot.core)
       try {
-        player.loadState(new Uint8Array(stateOf(snapshot)))
+        player.loadState(new Uint8Array(await stateOf(snapshot)))
       } catch (e) {
         throw new SnapshotUnusable(e.message)
       }
@@ -273,6 +288,8 @@ function playOrFail (rom, extension, title) {
   })
 }
 
+// The game in a zip; or, if there's nothing we know inside, the zip itself as
+// an arcade game (MAME's games are zips of chip dumps).
 async function unzip (buffer) {
   const zip = await JSZip.loadAsync(buffer)
   for (const file of zip.file(/.*/)) {
@@ -281,8 +298,10 @@ async function unzip (buffer) {
       return { rom: await file.async('uint8array'), extension, name: file.name }
     }
   }
-  return { rom: null }
+  return { rom: settings.arcade ? buffer : null, extension: 'zip' }
 }
+
+const coreFor = (extension) => extension === 'zip' ? settings.arcade : settings.extensions[extension]
 
 // The 7z reader (sevenzip.c, built by flake.nix) is only fetched when needed.
 async function loadSevenZip () {
@@ -458,6 +477,7 @@ function releaseKeys () {
   if (game) game.player.keys = {}
   touches.clear()
   updateOverlayKeys()
+  releasePointer()
 }
 
 window.addEventListener('blur', releaseKeys)
@@ -567,6 +587,70 @@ for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'])
 
 const overlayHeld = () => overlayKeys.size > 0
 
+// The mouse, or a finger on the game picture, for cores that read a mouse or
+// pointer (the Sega Pico's pen, for one). Only one press counts at a time.
+let gamePointer = null // id of the pointer pressing on the picture
+let lastPointer = null // where it was, for working out mouse movement
+
+// Where x, y is on the game picture, from -1 to 1 across and down.
+function pictureAt (x, y) {
+  const { canvas } = game
+  const box = canvas.getBoundingClientRect()
+  const scale = Math.min(box.width / canvas.width, box.height / canvas.height)
+  const width = canvas.width * scale
+  const height = canvas.height * scale
+  const px = (x - box.left - (box.width - width) / 2) / width * 2 - 1
+  const py = (y - box.top - (box.height - height) / 2) / height * 2 - 1
+  return { x: px, y: py, inside: Math.abs(px) <= 1 && Math.abs(py) <= 1, gamePixel: canvas.width / width }
+}
+
+function onGamePointer (event) {
+  if (!game || !game.player.running) return
+  const { player } = game
+  const at = pictureAt(event.clientX, event.clientY)
+  if (event.type === 'pointerdown' && gamePointer === null) {
+    const onButton = touches.get(event.pointerId)?.size > 0
+    if (!at.inside || onButton || event.target.closest('.pad-menu, .menu-button')) return
+    gamePointer = event.pointerId
+    lastPointer = null
+  }
+  // A mouse counts whenever it moves; a finger only while it presses.
+  const following = event.pointerType === 'mouse' ? gamePointer === null || gamePointer === event.pointerId : gamePointer === event.pointerId
+  if (!following) return
+  player.pointer.x = Math.max(-1, Math.min(1, at.x))
+  player.pointer.y = Math.max(-1, Math.min(1, at.y))
+  if (lastPointer) {
+    player.mouse.dx += (event.clientX - lastPointer.x) * at.gamePixel
+    player.mouse.dy += (event.clientY - lastPointer.y) * at.gamePixel
+  }
+  lastPointer = { x: event.clientX, y: event.clientY }
+  if (event.type === 'pointerup' || event.type === 'pointercancel') {
+    gamePointer = null
+    if (event.pointerType !== 'mouse') lastPointer = null
+  }
+  player.pointer.down = gamePointer !== null
+  player.mouse.buttons = gamePointer === null ? 0 : event.pointerType === 'mouse' ? event.buttons : 1
+}
+
+for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
+  window.addEventListener(type, onGamePointer)
+}
+
+window.addEventListener('wheel', function (event) {
+  if (!game || !game.player.running || !game.player.usesPointer) return
+  event.preventDefault()
+  game.player.mouse.wheel += Math.sign(event.deltaY)
+}, { passive: false })
+
+function releasePointer () {
+  gamePointer = null
+  lastPointer = null
+  if (game) {
+    game.player.pointer.down = false
+    game.player.mouse.buttons = 0
+  }
+}
+
 // Menu
 
 let closeTimer = 0
@@ -662,6 +746,11 @@ window.addEventListener('keydown', function (event) {
 window.addEventListener('contextmenu', function (event) {
   // A long press on a touch button is just holding it.
   if (overlayHeld()) {
+    event.preventDefault()
+    return
+  }
+  // Games with a mouse use the right button themselves; Esc or ⋯ open the menu.
+  if (playing() && !menuOpen() && game.player.usesPointer && pictureAt(event.clientX, event.clientY).inside) {
     event.preventDefault()
     return
   }
@@ -844,10 +933,10 @@ $('delete-and-retry').addEventListener('click', function () {
 
 $('download-snapshot').addEventListener('click', function () {
   const { md5 } = lastGame
-  localForage.getItem(md5).then(function (snapshot) {
+  localForage.getItem(md5).then(async function (snapshot) {
     if (snapshot == null) return
-    download(stateOf(snapshot), md5 + '.' + (snapshot.core || 'old') + '.sav')
-  }, console.error)
+    download(await stateOf(snapshot), md5 + '.' + (snapshot.core || 'old') + '.sav')
+  }).catch(console.error)
 })
 
 // Picking a game

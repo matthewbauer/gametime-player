@@ -30,7 +30,35 @@
     "tap": "fuse",
     "z80": "fuse",
     "sna": "fuse",
-    "szx": "fuse"
+    "szx": "fuse",
+    "n64": "mupen64plus_next",
+    "z64": "mupen64plus_next",
+    "v64": "mupen64plus_next",
+    "tic": "tic80",
+    "d64": "vice_x64",
+    "t64": "vice_x64",
+    "prg": "vice_x64",
+    "crt": "vice_x64",
+    "g64": "vice_x64",
+    "atr": "atari800",
+    "xfd": "atari800",
+    "xex": "atari800",
+    "car": "atari800",
+    "atx": "atari800",
+    "dcm": "atari800"
+  },
+  "arcade": "mame2003_plus",
+  "options": {
+    "mupen64plus_next": {
+      "mupen64plus-EnableLegacyBlending": "False"
+    },
+    "gambatte": {
+      "gambatte_gb_colorization": "auto"
+    },
+    "mame2003_plus": {
+      "mame2003-plus_skip_disclaimer": "enabled",
+      "mame2003-plus_skip_warnings": "enabled"
+    }
   },
   "overlays": {
     "gambatte": "./overlays/gamepads/gameboy/gameboy.cfg",
@@ -95,6 +123,60 @@
           [
             "D-pad",
             "arrow keys"
+          ],
+          [
+            "Start",
+            "Enter"
+          ]
+        ]
+      }
+    },
+    "mupen64plus_next": {
+      "keys": {
+        "37": "left-stick-left",
+        "38": "left-stick-up",
+        "39": "left-stick-right",
+        "40": "left-stick-down",
+        "88": "0",
+        "67": "2",
+        "90": "6",
+        "65": "4",
+        "83": "5",
+        "13": "9",
+        "73": "right-stick-up",
+        "74": "right-stick-left",
+        "75": "right-stick-down",
+        "76": "right-stick-right",
+        "84": "12",
+        "70": "14",
+        "71": "13",
+        "72": "15"
+      },
+      "labels": {
+        "default": [
+          [
+            "Control stick",
+            "arrow keys"
+          ],
+          [
+            "A B",
+            "X C keys"
+          ],
+          [
+            "Z",
+            "Z key"
+          ],
+          [
+            "L R",
+            "A S keys"
+          ],
+          [
+            "C buttons",
+            "I J K L keys"
+          ],
+          [
+            "D-pad",
+            "T F G H keys"
           ],
           [
             "Start",

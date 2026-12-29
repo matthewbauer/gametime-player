@@ -15,6 +15,31 @@ export const JOYPAD_RIGHT = 7
 export const JOYPAD_UP = 4
 export const JOYPAD_DOWN = 5
 
+export const DEVICE_MOUSE = 2
+export const MOUSE_X = 0
+export const MOUSE_Y = 1
+export const MOUSE_LEFT = 2
+export const MOUSE_RIGHT = 3
+export const MOUSE_WHEELUP = 4
+export const MOUSE_WHEELDOWN = 5
+export const MOUSE_MIDDLE = 6
+
+export const DEVICE_ANALOG = 5 // index 0 the left stick, 1 the right; id 0 x, 1 y
+
+export const DEVICE_POINTER = 6
+export const POINTER_X = 0
+export const POINTER_Y = 1
+export const POINTER_PRESSED = 2
+export const POINTER_COUNT = 3
+
+// What video_refresh gets from a core that draws with WebGL (see SET_HW_RENDER):
+// the picture is already on the canvas.
+export const HW_FRAME = Symbol('frame drawn by the core')
+
+const HW_CONTEXT_OPENGLES2 = 2
+const HW_CONTEXT_OPENGLES3 = 4
+const HW_CONTEXT_OPENGLES_VERSION = 5
+
 export const MEMORY_SAVE_RAM = 0
 export const MEMORY_RTC = 1
 
@@ -28,6 +53,8 @@ const ENV = {
   GET_SYSTEM_DIRECTORY: 9,
   SET_PIXEL_FORMAT: 10,
   SET_INPUT_DESCRIPTORS: 11,
+  SET_HW_RENDER: 14,
+  SET_FRAME_TIME_CALLBACK: 21,
   GET_VARIABLE: 15,
   SET_VARIABLES: 16,
   GET_VARIABLE_UPDATE: 17,
@@ -55,8 +82,8 @@ const ENV = {
 
 // Requests we accept but have nothing to do for.
 const IGNORED = new Set([
-  ENV.SET_ROTATION, ENV.SET_MESSAGE, ENV.SET_PERFORMANCE_LEVEL, ENV.SET_INPUT_DESCRIPTORS,
-  ENV.SET_VARIABLES, ENV.SET_SUPPORT_NO_GAME, ENV.SET_SUBSYSTEM_INFO, ENV.SET_CONTROLLER_INFO,
+  ENV.SET_MESSAGE, ENV.SET_PERFORMANCE_LEVEL, ENV.SET_INPUT_DESCRIPTORS,
+  ENV.SET_SUPPORT_NO_GAME, ENV.SET_SUBSYSTEM_INFO, ENV.SET_CONTROLLER_INFO,
   ENV.SET_MEMORY_MAPS, ENV.SET_SUPPORT_ACHIEVEMENTS, ENV.SET_SERIALIZATION_QUIRKS,
   ENV.SET_CORE_OPTIONS, ENV.SET_CORE_OPTIONS_INTL, ENV.SET_CORE_OPTIONS_DISPLAY,
   ENV.SET_CORE_OPTIONS_V2, ENV.SET_CORE_OPTIONS_V2_INTL, ENV.SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK
@@ -106,8 +133,12 @@ function printf (m, format, args) {
 }
 
 export class Core {
-  constructor (module) {
+  // `options` overrides core options (see SET_VARIABLES), e.g. from settings.json.
+  constructor (module, options = {}) {
     this.module = module
+    this.options = options
+    this.optionDefaults = {}
+    this.optionValues = {} // key -> the string we handed the core, kept allocated
     this.pixelFormat = PIXEL_FORMAT_0RGB1555
     this.avInfo = null
     this.audio = [] // samples from the one-at-a-time callback, flushed after each frame
@@ -117,13 +148,17 @@ export class Core {
     this.onInputState = () => 0
     this.onLog = (level, message) => console[LOG_LEVELS[level] || 'log'](message)
     this.onAvInfo = () => {}
+    this.hwRender = null // set if the core asks to draw with WebGL
+    this.rotation = 0 // quarter turns counter-clockwise the core wants its picture shown at
 
     const m = module
     this.directory = this.string('/home/web_user')
     m._retro_set_environment(m.addFunction(this.environment, 'iii'))
     m._retro_set_video_refresh(m.addFunction((data, width, height, pitch) => {
-      // A null pointer means "same frame as last time".
-      this.onVideo(data ? m.HEAPU8.subarray(data, data + height * pitch) : null, width, height, pitch, this.pixelFormat)
+      // A null pointer means "same frame as last time"; -1 that the core drew
+      // it with WebGL.
+      const frame = data === -1 ? HW_FRAME : data ? m.HEAPU8.subarray(data, data + height * pitch) : null
+      this.onVideo(frame, width, height, pitch, this.pixelFormat)
     }, 'viiii'))
     m._retro_set_audio_sample(m.addFunction((left, right) => this.audio.push(left, right), 'vii'))
     m._retro_set_audio_sample_batch(m.addFunction((data, frames) => {
@@ -131,7 +166,7 @@ export class Core {
       return frames
     }, 'iii'))
     m._retro_set_input_poll(m.addFunction(() => this.onInputPoll(), 'v'))
-    m._retro_set_input_state(m.addFunction((port, device, index, id) => this.onInputState(port, device, index, id) ? 1 : 0, 'iiiii'))
+    m._retro_set_input_state(m.addFunction((port, device, index, id) => Number(this.onInputState(port, device, index, id)), 'iiiii'))
     this.logFunction = m.addFunction((level, format, args) => {
       this.onLog(level, printf(m, m.UTF8ToString(format), args).trimEnd())
     }, 'viii')
@@ -178,8 +213,13 @@ export class Core {
         m.setValue(data, 1, 'i32')
         return 1
       case ENV.GET_CORE_OPTIONS_VERSION:
-        m.setValue(data, 0, 'i32') // cores fall back to SET_VARIABLES, whose defaults we keep
+        m.setValue(data, 0, 'i32') // so cores declare their options with SET_VARIABLES
         return 1
+      case ENV.SET_VARIABLES:
+        this.setVariables(data)
+        return 1
+      case ENV.GET_VARIABLE:
+        return this.getVariable(data)
       case ENV.SET_SYSTEM_AV_INFO:
         this.avInfo = this.readAvInfo(data)
         this.onAvInfo(this.avInfo)
@@ -192,11 +232,93 @@ export class Core {
         return 1
       case ENV.SHUTDOWN:
         return 1
+      case ENV.SET_FRAME_TIME_CALLBACK:
+        // { callback, reference }: call callback(microseconds) before each
+        // frame. TIC-80 won't start without it. We always report one frame's
+        // worth of time, the reference.
+        this.frameTime = { callback: m.getValue(data, '*'), usec: BigInt(m.getValue(data + 8, 'i64')) }
+        return 1
+      case ENV.SET_ROTATION:
+        this.rotation = m.getValue(data, 'i32') & 3
+        return 1
+      case ENV.SET_HW_RENDER:
+        return this.setHwRender(data)
       default:
-        // Saying no lets the core fall back to its defaults. GET_VARIABLE lands
-        // here too: no value means "use the default".
+        // Saying no lets the core fall back to its defaults.
         return IGNORED.has(cmd) ? 1 : 0
     }
+  }
+
+  // A list of { key, value } ending in a null key, where each value reads
+  // "Description; default|other|...". Some cores don't set their own defaults
+  // and count on getting these back from GET_VARIABLE.
+  setVariables (data) {
+    const m = this.module
+    for (let at = data; ; at += 8) {
+      const key = m.getValue(at, '*')
+      if (!key) break
+      const value = m.UTF8ToString(m.getValue(at + 4, '*'))
+      const choices = value.slice(value.indexOf(';') + 1).trim()
+      this.optionDefaults[m.UTF8ToString(key)] = choices.split('|')[0]
+    }
+  }
+
+  getVariable (data) {
+    const m = this.module
+    const key = m.UTF8ToString(m.getValue(data, '*'))
+    const value = this.options[key] ?? this.optionDefaults[key]
+    if (value === undefined) return 0
+    if (!this.optionValues[key] || this.optionValues[key].value !== value) {
+      this.optionValues[key] = { value, pointer: this.string(value) }
+    }
+    m.setValue(data + 4, this.optionValues[key].pointer, '*')
+    return 1
+  }
+
+  // A core asking to draw with OpenGL ES. WebGL 2 is OpenGL ES 3.0 (which runs
+  // ES 2 code too), so that's what we can offer, and only to cores built with
+  // Emscripten's GL. Layout of retro_hw_render_callback in wasm32: type 0,
+  // context_reset 4, get_current_framebuffer 8, get_proc_address 12, depth 16,
+  // stencil 17, version_major 20, version_minor 24, context_destroy 32.
+  setHwRender (data) {
+    const m = this.module
+    const type = m.getValue(data, 'i32')
+    const major = m.getValue(data + 20, 'i32')
+    const minor = m.getValue(data + 24, 'i32')
+    const supported = type === HW_CONTEXT_OPENGLES2 || type === HW_CONTEXT_OPENGLES3 ||
+      (type === HW_CONTEXT_OPENGLES_VERSION && (major < 3 || (major === 3 && minor === 0)))
+    if (!supported || !m.GL) return 0
+    this.hwRender = {
+      reset: m.getValue(data + 4, '*'),
+      destroy: m.getValue(data + 32, '*'),
+      depth: m.getValue(data + 16, 'i8') !== 0,
+      stencil: m.getValue(data + 17, 'i8') !== 0
+    }
+    // Framebuffer 0 is the canvas itself. The GL function lookup is C code
+    // linked into the core (webgl-frontend.c).
+    m.setValue(data + 8, m.addFunction(() => 0, 'i'), '*')
+    m.setValue(data + 12, m._gametime_gl_get_proc_address ? m._gametime_gl_get_proc_address() : 0, '*')
+    return 1
+  }
+
+  // Gives a core that asked for SET_HW_RENDER its WebGL context on `canvas`.
+  // Call after loadGame and before the first run.
+  startHwRender (canvas) {
+    const m = this.module
+    const { depth, stencil } = this.hwRender
+    const context = m.GL.createContext(canvas, { majorVersion: 2, minorVersion: 0, depth, stencil, alpha: false, antialias: false })
+    if (!context) throw new Error('WebGL 2 is not available')
+    m.GL.makeContextCurrent(context)
+    this.glContext = context
+    if (this.hwRender.reset) m.dynCall('v', this.hwRender.reset)
+  }
+
+  stopHwRender () {
+    const m = this.module
+    if (!this.glContext) return
+    if (this.hwRender.destroy) m.dynCall('v', this.hwRender.destroy)
+    m.GL.deleteContext(this.glContext)
+    this.glContext = null
   }
 
   readGeometry (pointer) {
@@ -239,10 +361,11 @@ export class Core {
 
   // Cores that read the game from a file get it from Emscripten's in-memory
   // filesystem; the others get the bytes directly. The extension matters to
-  // some cores (PicoDrive tells 32X from Mega Drive by it).
-  loadGame (rom, extension) {
+  // some cores (PicoDrive tells 32X from Mega Drive by it), and the name to
+  // MAME (pacman.zip is Pac-Man).
+  loadGame (rom, extension, title = 'game') {
     const m = this.module
-    const path = '/home/web_user/game.' + extension
+    const path = '/home/web_user/' + title.replace(/[/\\]/g, '_') + '.' + extension
     m.FS.writeFile(path, rom)
     const info = m._malloc(16)
     const data = this.systemInfo().needFullpath ? 0 : m._malloc(rom.length)
@@ -260,6 +383,7 @@ export class Core {
   }
 
   run () {
+    if (this.frameTime) this.module.dynCall('vj', this.frameTime.callback, [this.frameTime.usec])
     this.module._retro_run()
     if (this.audio.length) {
       this.onAudio(Int16Array.from(this.audio), this.audio.length / 2)
@@ -271,12 +395,21 @@ export class Core {
     this.module._retro_reset()
   }
 
+  // Cores that switch coroutines while saving (N64) lose return values on the
+  // way back to JavaScript; for them, cores/fiber-results.c keeps the result.
+  callForResult (name, ...args) {
+    const m = this.module
+    if (!m['_gametime_' + name]) return m['_retro_' + name](...args)
+    m['_gametime_' + name](...args)
+    return m._gametime_result()
+  }
+
   serialize () {
     const m = this.module
     const size = m._retro_serialize_size()
     const pointer = m._malloc(size)
     try {
-      return m._retro_serialize(pointer, size) ? m.HEAPU8.slice(pointer, pointer + size) : null
+      return this.callForResult('serialize', pointer, size) ? m.HEAPU8.slice(pointer, pointer + size) : null
     } finally {
       m._free(pointer)
     }
@@ -287,7 +420,7 @@ export class Core {
     const pointer = m._malloc(state.length)
     m.HEAPU8.set(state, pointer)
     try {
-      return Boolean(m._retro_unserialize(pointer, state.length))
+      return Boolean(this.callForResult('unserialize', pointer, state.length))
     } finally {
       m._free(pointer)
     }

@@ -6,9 +6,9 @@
   outputs = { self, nixpkgs }:
     let
       systems = [ "aarch64-darwin" "x86_64-darwin" "aarch64-linux" "x86_64-linux" ];
-      # snes9x, Genesis Plus GX and PicoDrive are free for non-commercial use
+      # snes9x, Genesis Plus GX, PicoDrive and MAME 2003-Plus are free for non-commercial use
       # only, which nixpkgs calls unfree. A free website is fine.
-      nonCommercial = [ "snes9x" "genesis-plus-gx" "genesis_plus_gx" "picodrive" ];
+      nonCommercial = [ "snes9x" "genesis-plus-gx" "genesis_plus_gx" "picodrive" "mame2003-plus" "mame2003_plus" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f (import nixpkgs {
         inherit system;
         config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) nonCommercial;
@@ -28,25 +28,34 @@
             "retro_unload_game" "retro_get_region" "retro_get_memory_data" "retro_get_memory_size"
             "malloc" "free"
           ];
+          # For cores that draw with WebGL 2 themselves (see SET_HW_RENDER in retro.js).
+          webglFlags = [ "-sMIN_WEBGL_VERSION=2" "-sMAX_WEBGL_VERSION=2" "-sFULL_ES3=1" "-sGL_ENABLE_GET_PROC_ADDRESS=1" ];
+
           runtimeMethods = [
             "addFunction" "getValue" "setValue" "UTF8ToString" "stringToUTF8" "lengthBytesUTF8"
-            "FS" "HEAPU8" "HEAP16"
+            "FS" "HEAPU8" "HEAP16" "dynCall"
           ];
 
           # Each core becomes an ES module exporting `createCore()`, which
           # resolves to a fresh instance with its own memory.
-          runtimeFlags = wasm: [
+          runtimeFlags = wasm: extraRuntimeMethods: [
             "-O3"
             "-sMODULARIZE" "-sEXPORT_ES6" "-sEXPORT_NAME=createCore"
             "-sENVIRONMENT=web,worker,node"
             "-sALLOW_MEMORY_GROWTH" "-sALLOW_TABLE_GROWTH" "-sSTACK_SIZE=1MB"
             "-sFORCE_FILESYSTEM" "-sEXIT_RUNTIME=0"
-            "-sEXPORTED_RUNTIME_METHODS=${lib.concatStringsSep "," runtimeMethods}"
+            "-sEXPORTED_RUNTIME_METHODS=${lib.concatStringsSep "," (runtimeMethods ++ extraRuntimeMethods)}"
           ] ++ lib.optional (!wasm) "-sWASM=0";
-          linkFlags = wasm: runtimeFlags wasm ++ [
+          linkFlags = wasm: extraRuntimeMethods: runtimeFlags wasm extraRuntimeMethods ++ [
             "-sEXPORTED_FUNCTIONS=${lib.concatStringsSep "," exportedFunctions}"
           ];
 
+          # Emscripten's zlib, which some cores ask for (-sUSE_ZLIB). Emscripten
+          # would download it; the build has no network, so the cache gets it here.
+          zlibPort = pkgs.fetchurl {
+            url = "https://github.com/madler/zlib/archive/refs/tags/v1.3.2.tar.gz";
+            hash = "sha512-Fv6k3zB6aM8ANYWKvi/VUCUGGKl1kOICA3rNGKZm9Xr8EPiDbLvUctVKDnZTnQ5VjLJvBZ1T3lL/kGNLv09H1A==";
+          };
           # Emscripten builds its libc and friends into a cache on first use. Do
           # that once here so every core doesn't repeat it.
           emscriptenCache = pkgs.runCommand "emscripten-cache" { nativeBuildInputs = [ emscripten ]; } ''
@@ -55,21 +64,24 @@
             chmod -R u+w $out
             echo 'int main(void) { return 0; }' > c.c
             printf '#include <string>\nint main() { return std::string("x").size(); }\n' > cxx.cpp
-            emcc c.c -o c.js ${lib.escapeShellArgs (runtimeFlags true)}
-            em++ cxx.cpp -o cxx.js ${lib.escapeShellArgs (runtimeFlags true)}
-            em++ cxx.cpp -o cxx-js.js ${lib.escapeShellArgs (runtimeFlags false)}
+            mkdir -p $out/ports/zlib
+            tar xzf ${zlibPort} -C $out/ports/zlib
+            echo https://github.com/madler/zlib/archive/refs/tags/v1.3.2.tar.gz > $out/ports/zlib/.emscripten_url
+            emcc c.c -o c.js -sUSE_ZLIB=1 ${lib.escapeShellArgs (runtimeFlags true [ ])}
+            em++ cxx.cpp -o cxx.js ${lib.escapeShellArgs (runtimeFlags true [ ])}
+            em++ cxx.cpp -o cxx-js.js ${lib.escapeShellArgs (runtimeFlags false [ ])}
           '';
 
           # Builds a libretro core from the source nixpkgs uses for its native
           # build. The core's own Makefile does the compiling (platform=emscripten);
           # we stop it short of linking (`-r` makes one relocatable object) and do
           # the final link ourselves.
-          mkCore = { name, nixName ? name, makefile ? "Makefile", dir ? ".", makeFlags ? [ ], cmakeFlags ? null, wasm ? true }:
+          mkCore = { name, nixName ? name, makefile ? "Makefile", dir ? ".", makeFlags ? [ ], cmakeFlags ? null, wasm ? true, extraInputs ? [ ], extraLinkFlags ? [ ], extraRuntimeMethods ? [ ], preBuild ? "", webgl ? false, fibers ? false }:
             let upstream = pkgs.libretro.${nixName}; in
             pkgs.stdenvNoCC.mkDerivation {
               pname = name + lib.optionalString (!wasm) "-asmjs";
               inherit (upstream) version src;
-              nativeBuildInputs = [ emscripten pkgs.gnumake pkgs.python3 ] ++ lib.optional (cmakeFlags != null) pkgs.cmake;
+              nativeBuildInputs = [ emscripten pkgs.gnumake pkgs.python3 ] ++ extraInputs ++ lib.optional (cmakeFlags != null) pkgs.cmake;
               dontConfigure = true;
               buildPhase = ''
                 runHook preBuild
@@ -77,16 +89,29 @@
                 cp -r ${emscriptenCache} $EM_CACHE
                 chmod -R u+w $EM_CACHE
                 cd ${dir}
+                ${preBuild}
                 ${if cmakeFlags != null then ''
                   emcmake cmake -B build -DCMAKE_BUILD_TYPE=Release ${lib.escapeShellArgs cmakeFlags}
                   cmake --build build --target ${name}_libretro -j$NIX_BUILD_CORES
-                  cp build/${name}_libretro*.bc core.a
+                  # The core's archive whole (nothing in it is referenced yet), then
+                  # the libraries it was built from.
+                  core=$(find build -name '${name}_libretro*' \( -name '*.a' -o -name '*.bc' \) | head -1)
+                  cp $core core.a # emcc would read a .bc name as bitcode
+                  ar_inputs="-Wl,--whole-archive core.a -Wl,--no-whole-archive $(find build -name '*.a' ! -path "$core")"
                 '' else ''
                   emmake make -f ${makefile} -j$NIX_BUILD_CORES \
                     platform=emscripten STATIC_LINKING=0 LD=em++ SHARED=-r TARGET=core.o \
                     ${lib.escapeShellArgs makeFlags}
                 ''}
-                em++ core.${if cmakeFlags != null then "a" else "o"} -o ${name}.js ${lib.escapeShellArgs (linkFlags wasm)}
+                # Some makefiles hand back an archive rather than one object.
+                if [ -f core.o ] && head -c 7 core.o | grep -q '!<arch>'; then mv core.o core.a; ar_inputs="-Wl,--whole-archive core.a -Wl,--no-whole-archive"; fi
+                emcc -c ${./cores/frontend-stubs.c} -o frontend-stubs.o
+                ${lib.optionalString webgl "emcc -c ${./cores/webgl-frontend.c} -o webgl-frontend.o"}
+                ${lib.optionalString fibers "emcc -c ${./cores/fiber-results.c} -o fiber-results.o"}
+                em++ ''${ar_inputs:-core.o} frontend-stubs.o \
+                  ${lib.optionalString webgl "webgl-frontend.o"} ${lib.optionalString fibers "fiber-results.o"} -o ${name}.js \
+                  ${lib.escapeShellArgs (linkFlags wasm (extraRuntimeMethods ++ lib.optional webgl "GL")
+                    ++ lib.optionals webgl webglFlags ++ lib.optional fibers "-sASYNCIFY" ++ extraLinkFlags)}
                 runHook postBuild
               '';
               installPhase = ''
@@ -118,6 +143,43 @@
             beetle_vb = mkCore { name = "beetle_vb"; nixName = "beetle-vb"; };
             pokemini = mkCore { name = "pokemini"; };
             fuse = mkCore { name = "fuse"; makefile = "Makefile.libretro"; };
+            atari800 = mkCore { name = "atari800"; };
+            vice_x64 = mkCore { name = "vice_x64"; nixName = "vice-x64"; makeFlags = [ "EMUTYPE=x64" "LDFLAGS=-r" ]; };
+            mame2003_plus = mkCore { name = "mame2003_plus"; nixName = "mame2003-plus"; makeFlags = [ "LDFLAGS=-r" ]; };
+            tic80 = mkCore {
+              name = "tic80";
+              dir = "core";
+              cmakeFlags = [ "-DBUILD_LIBRETRO=ON" "-DLIBRETRO_STATIC=ON" "-DBUILD_PLAYER=OFF" "-DBUILD_SOKOL=OFF" "-DBUILD_SDL=OFF" "-DBUILD_DEMO_CARTS=OFF" ];
+              # TIC-80 calls its clock callbacks with a void * argument these
+              # don't declare: fine natively, a trap in wasm. (The grep fails the
+              # build if the sed stops matching.)
+              preBuild = ''
+                sed -i 's/^static u64 tic80_libretro_\(counter\|frequency\)()$/static u64 tic80_libretro_\1(void *data)/' src/system/libretro/tic80_libretro.c
+                grep -c 'tic80_libretro_.*(void \*data)' src/system/libretro/tic80_libretro.c
+              '';
+            };
+            # N64. Draws with WebGL (GLideN64) rather than handing us frames.
+            mupen64plus_next = mkCore {
+              name = "mupen64plus_next";
+              nixName = "mupen64plus";
+              makeFlags = [ "GLES3=1" "HAVE_PARALLEL_RDP=0" "HAVE_PARALLEL_RSP=0" "HAVE_THR_AL=0" "LLE=0" "WITH_DYNAREC=" "LDFLAGS=-r" "GL_LIB=" ];
+              webgl = true;
+              fibers = true;
+              extraLinkFlags = [ "-sUSE_ZLIB=1" ];
+              preBuild = ''
+                # clang 22 crashes on -fcommon globals (wasm has no common symbols).
+                echo 'CFLAGS += -fno-common' >> Makefile
+                # The emulator runs in a libco coroutine. libco's fallback for
+                # unknown CPUs can't switch stacks in wasm; Emscripten's fibers
+                # can (fibers = true).
+                cp ${./cores/libco-emscripten.c} libretro-common/libco/emscripten.c
+                sed -i 's|#include "sjlj.c"|#include "emscripten.c"|' libretro-common/libco/libco.c
+                # It hands libco a void *(void *) function as void (void), which
+                # works natively but traps in wasm; wrap it with the right type.
+                sed -i 's|^static void\* EmuThreadFunction(void\* param)$|static void EmuThreadEntry(void);\n&|; s|(void (\*)(void))EmuThreadFunction|EmuThreadEntry|' libretro/libretro.c
+                echo 'static void EmuThreadEntry(void) { EmuThreadFunction(NULL); }' >> libretro/libretro.c
+              '';
+            };
           };
 
           # A small .7z and .xz reader: sevenzip.c plus the public domain 7z and xz
@@ -242,6 +304,19 @@
           # The browser tests (tests/browser.mjs) in headless Chromium, against
           # the site served at /gametime-player/. Without the overlays submodule
           # the touch overlay test is skipped.
+          # Test programs we can't generate: krom's public-domain N64 demo, and
+          # Gridlee, which its rights holder lets MAME's developers give away.
+          downloadedFixtures = {
+            "cube.z64" = pkgs.fetchurl {
+              url = "https://raw.githubusercontent.com/PeterLemon/N64/7085543e4a19d8c539fc9e0a4d2869e788b4ed4b/RDP/16BPP/Triangle/Cube/FillTriangle320x240/CubeFillTriangle16BPP320X240.N64";
+              hash = "sha256-iEolZjjgky6lYMoIXflG1lAu5W5k5uDq39OJm2YyYlk=";
+            };
+            "gridlee.zip" = pkgs.fetchurl {
+              url = "https://www.mamedev.org/roms/gridlee/gridlee.zip";
+              hash = "sha256-35d866CuHI0Oz0ia6EIzkP9cfHbOlfXua6m8iSsYBW4=";
+            };
+          };
+
           browserTests = pkgs.runCommand "gametime-player-browser-tests" {
             nativeBuildInputs = with pkgs; [ nodejs zip _7zz gnutar gzip xz ];
             chromium = pkgs.playwright-driver.browsers.override {
@@ -254,6 +329,8 @@
           } ''
             export HOME=$TMPDIR
             bash ${./tests}/fixtures.sh $TMPDIR/fixtures
+            ${lib.concatStrings (lib.mapAttrsToList (name: file: "cp ${file} $TMPDIR/fixtures/${name}
+") downloadedFixtures)}
             node ${./tests}/browser.mjs ${mkSite { requireOverlays = false; }} $TMPDIR/fixtures \
               $(echo $chromium/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell)
             touch $out

@@ -1,25 +1,42 @@
 // Runs a libretro core (see retro.js) on a canvas: video through WebGL, sound
-// through Web Audio, input from the keyboard (via `keys`) and gamepads.
+// through Web Audio, input from the keyboard (via `keys`), gamepads, and a
+// mouse or touch screen (via `pointer` and `mouse`).
 // Started as a port of matthewbauer/x-retro (player.coffee).
 
 import {
-  DEVICE_JOYPAD, JOYPAD_DOWN, JOYPAD_LEFT, JOYPAD_RIGHT, JOYPAD_UP, MEMORY_RTC, MEMORY_SAVE_RAM,
-  PIXEL_FORMAT_RGB565, PIXEL_FORMAT_XRGB8888
+  HW_FRAME, DEVICE_JOYPAD, JOYPAD_DOWN, JOYPAD_LEFT, JOYPAD_RIGHT, JOYPAD_UP, MEMORY_RTC, MEMORY_SAVE_RAM,
+  PIXEL_FORMAT_RGB565, PIXEL_FORMAT_XRGB8888,
+  DEVICE_ANALOG, DEVICE_MOUSE, MOUSE_X, MOUSE_Y, MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE, MOUSE_WHEELUP, MOUSE_WHEELDOWN,
+  DEVICE_POINTER, POINTER_X, POINTER_Y, POINTER_PRESSED, POINTER_COUNT
 } from './retro.js'
 
 // libretro joypad id -> W3C standard gamepad button index
 const BUTTONS = [0, 2, 8, 9, 12, 13, 14, 15, 1, 3, 4, 5, 6, 7, 10, 11]
 
+// Keys (in `keys`, like button numbers) that push a stick all the way:
+// [stick][axis] -> [negative, positive].
+const STICK_KEYS = [
+  [['left-stick-left', 'left-stick-right'], ['left-stick-up', 'left-stick-down']],
+  [['right-stick-left', 'right-stick-right'], ['right-stick-up', 'right-stick-down']]
+]
+
 const LATENCY = 90 // ms of audio to queue
 const BUFFER_SIZE = 2480 // frames per audio buffer
 
+// u_rotation turns the picture counter-clockwise by that many quarter turns
+// (arcade games made for an upright screen ask for this).
 const VERTEX_SHADER = `
 attribute vec2 a_position;
 attribute vec2 a_texCoord;
+uniform int u_rotation;
 varying vec2 v_texCoord;
 void main() {
   gl_Position = vec4(a_position, 0, 1);
-  v_texCoord = a_texCoord;
+  vec2 t = a_texCoord - 0.5;
+  for (int i = 0; i < 3; i++) {
+    if (i < u_rotation) t = vec2(t.y, -t.x);
+  }
+  v_texCoord = t + 0.5;
 }`
 
 const FRAGMENT_SHADER = `
@@ -39,28 +56,55 @@ export class GameRejected extends Error {
 }
 
 export class Player {
-  constructor (canvas, core, rom, extension) {
+  constructor (canvas, core, rom, extension, title) {
     this.canvas = canvas
     this.core = core
     this.running = false
     this.keys = {} // W3C button index -> pressed, set by the page
     this.pads = []
-
-    this.gl = canvas.getContext('webgl2')
-    if (!this.gl) throw new Error('WebGL 2 is not available')
-    this.initGL()
+    // Also set by the page. `pointer` is where on the picture the mouse or
+    // finger is, from -1 to 1 across; `mouse` adds up movement (in game
+    // pixels) and wheel clicks until the core next polls.
+    this.pointer = { x: 0, y: 0, down: false }
+    this.mouse = { buttons: 0, dx: 0, dy: 0, wheel: 0 }
+    this.mouseFrame = { dx: 0, dy: 0, wheel: 0 }
+    this.usesPointer = false // whether the core has asked about a mouse or pointer
+    this.usesSticks = false // whether it has asked about analog sticks
 
     core.onVideo = this.videoRefresh
     core.onAudio = this.audioSampleBatch
     core.onInputPoll = this.inputPoll
     core.onInputState = this.inputState
-    core.onAvInfo = (avInfo) => { this.frameTime = 1000 / avInfo.fps }
+    core.onAvInfo = (avInfo) => {
+      this.frameTime = 1000 / avInfo.fps
+      if (core.hwRender) this.sizeHwCanvas()
+    }
     core.init()
 
-    if (!core.loadGame(rom, extension)) throw new GameRejected()
+    if (!core.loadGame(rom, extension, title)) throw new GameRejected()
+
+    // Most cores hand over finished frames, which we draw. Some (N64) draw
+    // with WebGL themselves, straight onto the canvas.
+    if (core.hwRender) {
+      this.sizeHwCanvas()
+      core.startHwRender(canvas)
+    } else {
+      this.gl = canvas.getContext('webgl2')
+      if (!this.gl) throw new Error('WebGL 2 is not available')
+      this.initGL()
+    }
 
     this.frameTime = 1000 / core.avInfo.fps
     this.initAudio(core.avInfo.sampleRate)
+  }
+
+  // A core drawing with WebGL draws at the size it reports.
+  sizeHwCanvas () {
+    const { baseWidth, baseHeight } = this.core.avInfo.geometry
+    if (baseWidth > 0 && baseHeight > 0) {
+      this.canvas.width = baseWidth
+      this.canvas.height = baseHeight
+    }
   }
 
   initGL () {
@@ -85,6 +129,7 @@ export class Player {
     quad('a_position', [-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1])
     quad('a_texCoord', [0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1])
     this.bgrLocation = gl.getUniformLocation(program, 'u_bgr')
+    this.rotationLocation = gl.getUniformLocation(program, 'u_rotation')
 
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
@@ -111,16 +156,20 @@ export class Player {
   }
 
   videoRefresh = (data, width, height, pitch, pixelFormat) => {
-    if (!data) return
+    if (!data || data === HW_FRAME) return // nothing new, or already on the canvas
     const gl = this.gl
-    // Stretch to the shape the core asks for (NES and SNES pixels aren't square).
+    // Stretch to the shape the core asks for (NES and SNES pixels aren't
+    // square). The aspect ratio is for the picture before any rotation.
     const aspect = this.core.avInfo && this.core.avInfo.geometry.aspectRatio
     const displayWidth = aspect > 0 ? Math.round(height * aspect) : width
-    if (this.canvas.width !== displayWidth || this.canvas.height !== height) {
-      this.canvas.width = displayWidth
-      this.canvas.height = height
-      gl.viewport(0, 0, displayWidth, height)
+    const rotation = this.core.rotation
+    const [canvasWidth, canvasHeight] = rotation % 2 ? [height, displayWidth] : [displayWidth, height]
+    if (this.canvas.width !== canvasWidth || this.canvas.height !== canvasHeight) {
+      this.canvas.width = canvasWidth
+      this.canvas.height = canvasHeight
+      gl.viewport(0, 0, canvasWidth, canvasHeight)
     }
+    gl.uniform1i(this.rotationLocation, rotation)
     let format, type, pixels, bgr = false
     switch (pixelFormat) {
       case PIXEL_FORMAT_XRGB8888:
@@ -188,6 +237,12 @@ export class Player {
   }
 
   inputPoll = () => {
+    // Whole pixels go to the core now; the fractions wait for the next frame.
+    const { mouse } = this
+    this.mouseFrame = { dx: Math.trunc(mouse.dx), dy: Math.trunc(mouse.dy), wheel: mouse.wheel }
+    mouse.dx -= this.mouseFrame.dx
+    mouse.dy -= this.mouseFrame.dy
+    mouse.wheel = 0
     const pads = navigator.getGamepads ? [...navigator.getGamepads()] : []
     if (this.padsHeld) {
       if (pads.some((pad) => pad && pad.buttons.some((button) => button.pressed))) {
@@ -206,9 +261,18 @@ export class Player {
   }
 
   inputState = (port, device, index, id) => {
+    if (device === DEVICE_MOUSE || device === DEVICE_POINTER) {
+      this.usesPointer = true
+      return port === 0 ? this.pointerState(device, index, id) : 0
+    }
+    if (device === DEVICE_ANALOG) {
+      this.usesSticks = true
+      return this.stickState(port, index, id)
+    }
     if (device !== DEVICE_JOYPAD) return false
     const pad = this.pads[port]
-    if (pad) {
+    // For cores without sticks, the left stick works the D-pad too.
+    if (pad && !this.usesSticks) {
       const [x, y] = pad.axes
       if (id === JOYPAD_LEFT && x < -0.5) return true
       if (id === JOYPAD_RIGHT && x > 0.5) return true
@@ -217,6 +281,42 @@ export class Player {
     }
     const button = BUTTONS[id]
     return Boolean((port === 0 && this.keys[button]) || (pad && pad.buttons[button] && pad.buttons[button].pressed))
+  }
+
+  stickState (port, index, id) {
+    if (index > 1 || id > 1) return 0 // only the two sticks, not analog buttons
+    const pad = this.pads[port]
+    let value = (pad && pad.axes[index * 2 + id]) || 0
+    if (port === 0) {
+      const [negative, positive] = STICK_KEYS[index][id]
+      if (this.keys[negative]) value -= 1
+      if (this.keys[positive]) value += 1
+    }
+    return Math.round(Math.max(-1, Math.min(1, value)) * 0x7fff)
+  }
+
+  pointerState (device, index, id) {
+    const { pointer, mouse, mouseFrame } = this
+    if (device === DEVICE_POINTER) {
+      if (index > 0) return 0 // one finger only
+      switch (id) {
+        case POINTER_X: return Math.round(pointer.x * 0x7fff)
+        case POINTER_Y: return Math.round(pointer.y * 0x7fff)
+        case POINTER_PRESSED: return pointer.down ? 1 : 0
+        case POINTER_COUNT: return pointer.down ? 1 : 0
+      }
+      return 0
+    }
+    switch (id) {
+      case MOUSE_X: return mouseFrame.dx
+      case MOUSE_Y: return mouseFrame.dy
+      case MOUSE_LEFT: return mouse.buttons & 1
+      case MOUSE_RIGHT: return (mouse.buttons >> 1) & 1
+      case MOUSE_MIDDLE: return (mouse.buttons >> 2) & 1
+      case MOUSE_WHEELUP: return mouseFrame.wheel < 0 ? 1 : 0
+      case MOUSE_WHEELDOWN: return mouseFrame.wheel > 0 ? 1 : 0
+    }
+    return 0
   }
 
   // Runs as many emulated frames as real time calls for. Usually that's one
@@ -233,6 +333,7 @@ export class Player {
     while (this.owed >= this.frameTime) {
       this.owed -= this.frameTime
       this.core.run()
+      this.ranOnce = true
     }
   }
 
@@ -271,7 +372,15 @@ export class Player {
   }
 
   loadState (data) {
-    if (!this.core.unserialize(data)) throw new Error("the core couldn't load this save")
+    if (this.core.unserialize(data)) return
+    // Some cores (N64) can't take a state until they've run: try again after
+    // a frame. The frame itself is overwritten by the state.
+    if (!this.ranOnce) {
+      this.core.run()
+      this.ranOnce = true
+      if (this.core.unserialize(data)) return
+    }
+    throw new Error("the core couldn't load this save")
   }
 
   // The cartridge's battery-backed memory (the game's own save) and its
@@ -295,6 +404,7 @@ export class Player {
 
   destroy () {
     this.stop()
+    this.core.stopHwRender()
     this.audio.close().catch(() => {})
   }
 }

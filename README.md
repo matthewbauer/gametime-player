@@ -53,6 +53,10 @@ tests/fixtures.sh /tmp/fixtures
 node tests/browser.mjs result /tmp/fixtures path/to/chrome-headless-shell [name filter]
 ```
 
+The N64 and arcade tests use two files `fixtures.sh` can't make, which the
+flake downloads (see `downloadedFixtures` in `flake.nix`); copy them into the
+fixtures folder as `cube.z64` and `gridlee.zip` to run those tests by hand.
+
 `bench.html` times each core (open it while `nix run .#serve` is running).
 `nix build .#gambatte-asmjs` builds Gambatte as plain JavaScript instead of
 WebAssembly, for comparison.
@@ -77,7 +81,16 @@ WebAssembly, for comparison.
 | Virtual Boy | Beetle VB |
 | Pokémon Mini | PokeMini |
 | ZX Spectrum | Fuse |
+| Nintendo 64 | Mupen64Plus-Next |
+| Commodore 64 | VICE |
+| Atari 400/800/XL/XE | Atari800 |
+| Arcade (zips of MAME 0.78 romsets) | MAME 2003-Plus |
+| TIC-80 | TIC-80 |
 
-Snes9x, Genesis Plus GX and PicoDrive are free for non-commercial use only.
+A zip with no game for the other systems inside is taken to be an arcade game;
+MAME goes by its name (`pacman.zip`), so keep the romset's name.
+
+Snes9x, Genesis Plus GX, PicoDrive and MAME 2003-Plus are free for
+non-commercial use only.
 The build writes `vendor/SOURCES.txt`, which lists each core's license and the
 exact upstream source it was built from; the page links to it.
