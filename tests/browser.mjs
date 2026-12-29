@@ -26,8 +26,9 @@ const PREFIX = '/gametime-player/'
 // settings.json plus file types for the fake core (tests/fake-core.js) and for
 // a core that doesn't exist.
 const settings = JSON.parse(fs.readFileSync(path.join(site, 'settings.json'), 'utf8'))
-Object.assign(settings.extensions, { fake: 'fake', fakegenesis: 'fakegenesis', gone: 'gone' })
+Object.assign(settings.extensions, { fake: 'fake', fakegenesis: 'fakegenesis', fakesnes: 'fakesnes', gone: 'gone' })
 settings.controls.fakegenesis = settings.controls.genesis_plus_gx
+settings.overlays.fakesnes = settings.overlays.snes9x
 
 // The web server.
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.txt': 'text/plain' }
@@ -140,7 +141,7 @@ async function runTest (test) {
     await send('Page.enable', {}, sessionId)
     await send('Runtime.enable', {}, sessionId)
     if (test.touch) {
-      await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: true }, sessionId)
+      await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, ...test.touch, deviceScaleFactor: 1, mobile: true }, sessionId)
       await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }, sessionId)
     }
     const steps = test.steps || [test.run]

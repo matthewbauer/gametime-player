@@ -211,12 +211,12 @@
           '';
 
           # The whole static site, ready to publish: the page, vendor/, and the
-          # overlay folders settings.json uses. The overlays are a git submodule,
+          # folders of the overlays settings.json uses. The overlays are a git submodule,
           # which flakes leave out unless asked: nix build '.?submodules=1#site'.
           mkSite = { requireOverlays }:
             let
               settings = builtins.fromJSON (builtins.readFile ./settings.json);
-              overlays = map (dir: ./. + "/${lib.removePrefix "./" (lib.removeSuffix "/" dir)}")
+              overlays = map (cfg: dirOf (./. + "/${lib.removePrefix "./" cfg}"))
                 (lib.unique (lib.attrValues settings.overlays));
               missing = builtins.filter (dir: !builtins.pathExists dir) overlays;
               files = lib.fileset.toSource {
@@ -288,11 +288,12 @@
 
       checks = forAllSystems (pkgs: {
         browser = self.packages.${pkgs.stdenv.hostPlatform.system}.browserTests;
-        get-extension = pkgs.runCommand "gametime-player-get-extension" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+        unit = pkgs.runCommand "gametime-player-unit-tests" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
           mkdir tests
           cp ${./utils.js} utils.js
           cp ${./tests/get-extension.test.mjs} tests/get-extension.test.mjs
-          node --test tests/get-extension.test.mjs
+          cp ${./tests/parse-overlay.test.mjs} tests/parse-overlay.test.mjs
+          node --test tests/*.test.mjs
           touch $out
         '';
       });

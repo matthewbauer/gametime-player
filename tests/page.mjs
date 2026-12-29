@@ -85,6 +85,31 @@ async function running () {
   await sleep(150)
   return globalThis.__fake.runs > before
 }
+// Where the game picture is drawn inside the canvas (object-fit: contain).
+function picture () {
+  const canvas = document.querySelector('canvas')
+  const box = canvas.getBoundingClientRect()
+  const scale = Math.min(box.width / canvas.width, box.height / canvas.height)
+  const width = canvas.width * scale
+  const height = canvas.height * scale
+  const left = box.x + (box.width - width) / 2
+  const top = box.y + (box.height - height) / 2
+  return { left, top, right: left + width, bottom: top + height }
+}
+
+const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+const centre = (el) => { const box = el.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2] }
+// A finger on the touch screen, at x, y in page pixels.
+function touch (type, pointerId, x, y) {
+  const target = document.elementFromPoint(x, y) || document.body
+  target.dispatchEvent(new PointerEvent(type, { pointerId, clientX: x, clientY: y, pointerType: 'touch', bubbles: true, cancelable: true }))
+}
+function tap (el) {
+  touch('pointerdown', 1, ...centre(el))
+  const pressed = el.classList.contains('pressed')
+  touch('pointerup', 1, ...centre(el))
+  return pressed && !el.classList.contains('pressed')
+}
 `
 
 export const tests = []
@@ -461,26 +486,98 @@ tests.push({
     await ready()
     drop(await fixture('test.gb'), 'test.gb'); await sleep(2500)
     const images = [...document.querySelectorAll('#overlay img')]
-    const buttons = [...$('overlay').children].filter((el) => getComputedStyle(el).zIndex === '2')
-    const reachable = buttons.filter((el) => {
-      const box = el.getBoundingClientRect()
-      return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
-    })
-    const icon = images.find((img) => img.src.endsWith('/rgui.png'))
+    const buttons = [...document.querySelectorAll('#overlay .pad-button')].filter((el) => el.checkVisibility())
+    const icon = images.find((img) => img.classList.contains('pad-menu') && img.checkVisibility())
     const log = {
       'overlay images load': images.length > 0 && images.every((img) => img.naturalWidth > 0),
-      'buttons are above the game': buttons.length > 0 && reachable.length === buttons.length,
+      'every button presses where it is drawn': buttons.length > 0 && buttons.every(tap),
       'the overlay menu icon replaces the ... button': Boolean(icon) && getComputedStyle($('menu-button')).display === 'none'
     }
     log['no double-tap zoom'] = getComputedStyle(document.documentElement).touchAction === 'manipulation' && getComputedStyle(document.querySelector('canvas')).touchAction === 'none'
-    const button = buttons[0]
-    button.setPointerCapture = () => {} // there's no real pointer to capture
-    button.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, bubbles: true, cancelable: true }))
-    const shown = button.classList.contains('pressed')
-    button.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true }))
-    log['pressing a button shows it'] = shown && !button.classList.contains('pressed')
     icon.click(); await sleep(300)
     log['the overlay menu icon opens the menu'] = menuOpen()
     return log
   }
 })
+
+tests.push({
+  name: 'touch controls (fake core, SNES overlay)',
+  touch: true,
+  async run () {
+    await ready()
+    const st = globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
+    drop(new Uint8Array([1, 2, 3]), 'game.fakesnes'); await sleep(1500)
+    const button = (ids) => [...document.querySelectorAll(`#overlay [data-ids="${ids}"]`)].find((el) => el.checkVisibility())
+    // libretro ids: B 0, Y 1, Select 2, Start 3, up 4, down 5, left 6, right 7, A 8, X 9
+    // The game reads input once a frame; run two to be sure it has.
+    const clock = fakeFrames(); await clock.settle()
+    const held = () => {
+      clock.tick(1000 / 60); clock.tick(1000 / 60)
+      return st.input.flatMap((v, id) => v ? [id] : []).join(' ')
+    }
+    const log = {}
+    const [ax, ay] = centre(button('1'))
+    touch('pointerdown', 1, ax, ay)
+    log['A presses libretro A'] = held() === '8'
+    touch('pointerup', 1, ax, ay)
+    log['and lets go'] = held() === ''
+
+    touch('pointerdown', 1, ...centre(button('14')))
+    const left = held()
+    touch('pointermove', 1, ...centre(button('12')))
+    log['sliding along the D-pad changes direction'] = left === '6' && held() === '4'
+    touch('pointermove', 1, ...centre(button('12 14')))
+    log['the corner presses both directions'] = held() === '4 6'
+    touch('pointerup', 1, 0, 0)
+
+    // range_mod is 1.5: a held button reaches 1.25 times its size, a new touch doesn't.
+    const radius = button('1').getBoundingClientRect().height / 2
+    touch('pointerdown', 1, ax, ay)
+    touch('pointermove', 1, ax, ay - 1.25 * radius)
+    log['a held button stays down when the finger drifts'] = held() === '8'
+    touch('pointerup', 1, ax, ay - 1.25 * radius)
+    touch('pointerdown', 1, ax, ay - 1.25 * radius)
+    log['but a new touch there misses'] = held() === ''
+    touch('pointerup', 1, ax, ay - 1.25 * radius)
+
+    touch('pointerdown', 1, ax, ay)
+    touch('pointerdown', 2, ...centre(button('0')))
+    log['two fingers press two buttons'] = held() === '0 8'
+    touch('pointerup', 1, ax, ay)
+    log['lifting one keeps the other'] = held() === '0'
+    const menuEvent = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+    window.dispatchEvent(menuEvent)
+    log['a long press on a button does not open the menu'] = menuEvent.defaultPrevented && !menuOpen()
+    touch('pointercancel', 2, 0, 0)
+    log['a cancelled touch lets go'] = held() === ''
+    clock.restore()
+    return log
+  }
+})
+
+for (const [orientation, touch] of [['landscape', true], ['portrait', { width: 390, height: 844 }]]) {
+  tests.push({
+    name: `touch overlay layout (snes9x, ${orientation} phone)`,
+    touch,
+    args: { orientation },
+    async run ({ orientation }) {
+      await ready()
+      drop(await fixture('test.sfc'), 'test.sfc'); await sleep(2500)
+      const shown = [...$('overlay').children].filter((el) => el.checkVisibility())
+      const icons = shown.filter((el) => el.classList.contains('pad-menu'))
+      const icon = icons[0] && icons[0].getBoundingClientRect()
+      const game = picture()
+      const log = {
+        [`only the ${orientation} layout shows`]: shown.length > 0 && shown.every((el) => el.classList.contains(orientation)),
+        'one round menu icon': icons.length === 1 && icon.width === icon.height,
+        'the menu icon is off the picture': icons.length === 1 && !overlaps(icon, game),
+        'the menu icon is clear of the buttons': icons.length === 1 && shown.every((el) => el === icons[0] || !overlaps(icon, el.getBoundingClientRect())),
+        'no RetroArch page switches': shown.every((el) => !/(rotate|next)\.png$/.test(el.getAttribute('src') || ''))
+      }
+      if (orientation === 'portrait') {
+        log['the picture sits above the buttons'] = shown.filter((el) => el.classList.contains('pad-button')).every((el) => el.getBoundingClientRect().top >= game.bottom)
+      }
+      return log
+    }
+  })
+}

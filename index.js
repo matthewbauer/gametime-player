@@ -3,7 +3,7 @@ import JSZip from './vendor/jszip.js'
 import localForage from './vendor/localforage.js'
 import { Core } from './retro.js'
 import { Player, GameRejected } from './player.js'
-import { getExtension } from './utils.js'
+import { getExtension, parseOverlay } from './utils.js'
 
 const settings = await fetch('settings.json').then((response) => response.json())
 
@@ -98,7 +98,9 @@ function stopGame () {
     game = null
   }
   overlay.textContent = ''
-  document.body.classList.remove('overlay-menu')
+  overlayButtons = []
+  releaseKeys()
+  document.body.classList.remove('overlay-menu', 'portrait-overlay')
 }
 
 // Each game's saves are keyed by the ROM's MD5:
@@ -191,14 +193,14 @@ async function play (rom, extension, title) {
   const md5 = SparkMD5.ArrayBuffer.hash(rom)
   lastGame = { rom, extension, md5, title }
   const overlayPath = settings.overlays[name]
-  const [createCore, snapshot, battery, buttons] = await Promise.all([
+  const [createCore, snapshot, battery, layouts] = await Promise.all([
     import(`./vendor/cores/${name}.js`).then((module) => module.default, function (e) {
       throw new CoreDownloadFailed(e.message)
     }),
     localForage.getItem(md5),
     localForage.getItem(batteryKey(md5)),
     overlayPath && 'ontouchstart' in window
-      ? fetch(overlayPath + 'index.json').then((response) => response.json()).catch(function (e) {
+      ? fetch(overlayPath).then((response) => response.text()).then(parseOverlay).catch(function (e) {
         // Not worth stopping the game over; it just plays without touch controls.
         console.error(e)
       })
@@ -241,7 +243,7 @@ async function play (rom, extension, title) {
     snapshotAt: Date.now(),
     keys: setControls(name, extension)
   }
-  if (buttons) createOverlay(buttons, overlayPath)
+  if (layouts) createOverlay(layouts, overlayPath.replace(/[^/]*$/, ''))
   hide(loading)
   show(overlay)
   show(menuButton)
@@ -454,6 +456,8 @@ window.addEventListener('keyup', onkey)
 // forget what was held rather than leave buttons stuck down.
 function releaseKeys () {
   if (game) game.player.keys = {}
+  touches.clear()
+  updateOverlayKeys()
 }
 
 window.addEventListener('blur', releaseKeys)
@@ -466,61 +470,102 @@ for (const type of ['keydown', 'pointerdown', 'touchend']) {
   })
 }
 
-function createOverlay (buttons, prefix) {
-  buttons.forEach(function (button) {
-    let el
-    if (button.src) {
-      el = document.createElement('img')
-      el.setAttribute('src', prefix + button.src)
-      el.draggable = false
-      // The overlay's own menu icon has no button id; it opens our menu and
-      // replaces the ⋯ button, which would otherwise cover the R button.
-      if (button.src === 'rgui.png') {
-        el.style.cursor = 'pointer'
-        el.addEventListener('click', function (event) {
-          event.stopPropagation()
-          openMenu()
-        })
-        document.body.classList.add('overlay-menu')
-      }
-    } else {
-      el = document.createElement('div')
+// The overlay has a landscape and (usually) a portrait layout; CSS shows the
+// one that fits the screen.
+let overlayButtons = [] // the buttons you can press, with their elements
+
+function createOverlay (layouts, prefix) {
+  overlayButtons = []
+  document.body.classList.toggle('portrait-overlay', Boolean(layouts.portrait))
+  for (const [orientation, buttons] of Object.entries(layouts)) {
+    for (const button of buttons) {
+      const el = createOverlayElement(button, prefix)
+      if (!el) continue
+      el.classList.add(orientation)
+      overlay.appendChild(el)
+      if (button.ids) overlayButtons.push({ ...button, orientation, el })
     }
-    el.style['z-index'] = 1
-    el.style.position = 'absolute'
-    el.style.transform = 'translate(-50%, -50%)'
-    el.style.left = 100 * button.x + '%'
-    el.style.top = 100 * button.y + '%'
-    el.style.width = 100 * button.width + '%'
-    el.style.height = 100 * button.height + '%'
-    if (button.circle) {
-      el.style['border-radius'] = '100%'
-    }
-    if (button.id != null) {
-      el.style['z-index'] = 2
-      // A button stays down until every finger (or the mouse) on it lets go.
-      const pointers = new Set()
-      el.addEventListener('pointerdown', function (event) {
-        event.preventDefault()
-        pointers.add(event.pointerId)
-        if (game) game.player.keys[button.id] = true
-        el.setPointerCapture(event.pointerId)
-      })
-      const release = function (event) {
-        pointers.delete(event.pointerId)
-        if (game && pointers.size === 0) game.player.keys[button.id] = false
-      }
-      el.addEventListener('pointerup', release)
-      el.addEventListener('pointercancel', release)
-      // A long press fires contextmenu, which would otherwise open our menu.
-      el.addEventListener('contextmenu', function (event) {
-        event.preventDefault()
-        event.stopPropagation()
-      })
-    }
-    overlay.appendChild(el)
-  })
+  }
 }
+
+function createOverlayElement (button, prefix) {
+  if (!button.src && !button.ids) return
+  const el = document.createElement(button.src ? 'img' : 'div')
+  if (button.src) {
+    el.setAttribute('src', prefix + button.src)
+    el.draggable = false
+  }
+  el.style.left = 100 * button.x + '%'
+  el.style.top = 100 * button.y + '%'
+  // The overlay's own menu icon opens our menu and replaces the ⋯ button,
+  // which would otherwise cover the R button. CSS sizes it.
+  if (button.menu) {
+    el.classList.add('pad-menu')
+    el.addEventListener('click', function (event) {
+      event.stopPropagation()
+      openMenu()
+    })
+    document.body.classList.add('overlay-menu')
+    return el
+  }
+  el.style.width = 100 * button.width + '%'
+  el.style.height = 100 * button.height + '%'
+  if (button.circle && !button.src) el.style['border-radius'] = '100%'
+  el.classList.add(button.ids ? 'pad-button' : 'pad-art')
+  if (button.ids) el.dataset.ids = button.ids.join(' ')
+  return el
+}
+
+// Touch controls work like RetroArch's: each finger presses every button
+// under it, so you can slide along the D-pad or press two buttons where they
+// meet. A button a finger already holds reaches further (rangeMod), so it
+// doesn't drop when the finger drifts.
+const touches = new Map() // pointer id -> the buttons it holds
+let overlayKeys = new Set() // the gamepad buttons the overlay holds down
+
+function insideButton (button, x, y, reach) {
+  const dx = (x - button.x) / (button.width / 2 * reach)
+  const dy = (y - button.y) / (button.height / 2 * reach)
+  return button.circle ? dx * dx + dy * dy <= 1 : Math.abs(dx) <= 1 && Math.abs(dy) <= 1
+}
+
+function onOverlayPointer (event) {
+  if (event.type === 'pointerdown') {
+    if (!overlayButtons.length || !game || !game.player.running || event.target.closest('.pad-menu')) return
+    touches.set(event.pointerId, new Set())
+  }
+  const held = touches.get(event.pointerId)
+  if (!held) return
+  if (event.type === 'pointerup' || event.type === 'pointercancel') {
+    touches.delete(event.pointerId)
+  } else {
+    const box = overlay.getBoundingClientRect()
+    const x = (event.clientX - box.left) / box.width
+    const y = (event.clientY - box.top) / box.height
+    const orientation = document.body.classList.contains('portrait-overlay') && box.height > box.width ? 'portrait' : 'landscape'
+    touches.set(event.pointerId, new Set(overlayButtons.filter((button) =>
+      button.orientation === orientation && insideButton(button, x, y, held.has(button) ? button.rangeMod : 1))))
+  }
+  updateOverlayKeys()
+}
+
+function updateOverlayKeys () {
+  const pressed = new Set()
+  for (const buttons of touches.values()) for (const button of buttons) pressed.add(button)
+  for (const button of overlayButtons) button.el.classList.toggle('pressed', pressed.has(button))
+  const keys = new Set([...pressed].flatMap((button) => button.ids))
+  if (game) {
+    for (const id of overlayKeys) if (!keys.has(id)) game.player.keys[id] = false
+    for (const id of keys) game.player.keys[id] = true
+  }
+  overlayKeys = keys
+}
+
+for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
+  window.addEventListener(type, onOverlayPointer)
+}
+
+const overlayHeld = () => overlayKeys.size > 0
 
 // Menu
 
@@ -615,6 +660,11 @@ window.addEventListener('keydown', function (event) {
 })
 
 window.addEventListener('contextmenu', function (event) {
+  // A long press on a touch button is just holding it.
+  if (overlayHeld()) {
+    event.preventDefault()
+    return
+  }
   if (playing()) {
     event.preventDefault()
     toggleMenu()

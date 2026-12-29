@@ -33,10 +33,10 @@
     "szx": "fuse"
   },
   "overlays": {
-    "gambatte": "./overlays/gamepads/gameboy/",
-    "mgba": "./overlays/gamepads/gba/",
-    "snes9x": "./overlays/gamepads/snes/",
-    "nestopia": "./overlays/gamepads/nes/"
+    "gambatte": "./overlays/gamepads/gameboy/gameboy.cfg",
+    "mgba": "./overlays/gamepads/gba/gba.cfg",
+    "snes9x": "./overlays/gamepads/snes/snes.cfg",
+    "nestopia": "./overlays/gamepads/nes/nes.cfg"
   },
   "controls": {
     "genesis_plus_gx": {

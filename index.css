@@ -7,6 +7,10 @@ html, body {
   font: 16px/1.5 system-ui, -apple-system, sans-serif;
   user-select: none;
   -webkit-user-select: none;
+  /* No double-tap zoom (iOS ignores user-scalable=no but honours this), no
+     grey flash on tap. */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 h1 {
@@ -53,6 +57,7 @@ button:hover, button:focus-visible {
 }
 
 canvas {
+  touch-action: none;
   position: fixed;
   inset: 0;
   width: 100%;
@@ -352,19 +357,82 @@ canvas {
   opacity: 1;
 }
 
-/* Sits above the game canvas but lets taps outside the buttons through. */
+/* Sits above the game canvas. Touches are matched to buttons by position
+   (see onOverlayPointer in index.js), so only the menu icon takes them itself. */
 .overlay {
   position: fixed;
   inset: 0;
   z-index: 1;
-  opacity: .5;
-  pointer-events: none;
+  touch-action: none;
+  -webkit-touch-callout: none;
 }
 
 .overlay > * {
+  position: absolute;
+  translate: -50% -50%;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+/* Keep round buttons round on screens of any shape. */
+.overlay > img {
+  object-fit: contain;
+}
+
+/* Artwork with nothing to press (the D-pad picture; its zones are the
+   invisible buttons on top). */
+.overlay > .pad-art {
+  opacity: .75;
+}
+
+.overlay > .pad-button {
+  z-index: 1;
+  opacity: .75;
+  transition: scale .06s, filter .06s, background-color .06s;
+}
+
+/* Pressed: buttons shrink and brighten; the invisible D-pad zones light up. */
+.overlay > img.pad-button.pressed {
+  scale: .88;
+  filter: brightness(1.7);
+}
+
+.overlay > div.pad-button.pressed {
+  background: radial-gradient(closest-side, rgba(255, 255, 255, .5), transparent);
+}
+
+/* The overlay's menu icon: solid and ringed so it stands out. */
+.overlay > .pad-menu {
+  z-index: 2;
   pointer-events: auto;
-  touch-action: none;
-  -webkit-touch-callout: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .4);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .85), 0 0 12px rgba(0, 0, 0, .8);
+  cursor: pointer;
+}
+
+.overlay > .pad-menu:active {
+  scale: .9;
+}
+
+@media (orientation: portrait) {
+  .portrait-overlay .overlay > .landscape {
+    display: none;
+  }
+
+  /* The portrait layout keeps its controls in the bottom half. */
+  .portrait-overlay canvas {
+    height: 49%;
+    background: transparent;
+  }
+}
+
+@media (orientation: landscape) {
+  .overlay > .portrait {
+    display: none;
+  }
 }
 
 .toast {
