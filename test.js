@@ -1,5 +1,6 @@
-var test = require('ava').default
-var utils = require('./utils')
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as utils from './utils.js'
 
 var files = {
   'Pokemon Ruby.GBA': 'gba',
@@ -10,8 +11,8 @@ var files = {
   'PokemonRed (2) (1).gbc': 'gbc'
 }
 
-test('testing file name detection', function(t) {
+test('testing file name detection', function() {
   for (var file in files) {
-    t.is(files[file], utils.getExtension(file))
+    assert.equal(utils.getExtension(file), files[file])
   }
 })

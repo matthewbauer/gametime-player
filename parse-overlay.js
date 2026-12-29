@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
-var fs = require('fs')
-var ini = require('ini')
-var path = require('path')
+import fs from 'node:fs'
+import ini from 'ini'
+import path from 'node:path'
 
 var filename = process.argv[2]
 

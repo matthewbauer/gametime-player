@@ -1,63 +1,34 @@
 {
-  "name": "gpemu",
-  "version": "1.0.8",
+  "name": "gametime-player",
+  "version": "2.0.0",
   "description": "A video game emulator supporting NES, SNES, Gameboy, and Gameboy Advance ROMs. Works best with external gamepad.",
   "author": "Matthew Bauer <mjbauer95@gmail.com>",
   "repository": {
     "type": "git",
     "url": "https://github.com/matthewbauer/gametime-player.git"
   },
-  "jspm": {
-    "dependencies": {
-      "gambatte": "npm:gambatte@^1.0.0",
-      "gw": "npm:gw@^1.0.0",
-      "json": "github:systemjs/plugin-json@^0.3.0",
-      "jszip": "npm:jszip@^3.10.2",
-      "localforage": "npm:localforage@^1.10.0",
-      "nestopia": "npm:nestopia@^1.0.0",
-      "picodrive": "npm:picodrive@^1.0.0",
-      "quicknes": "npm:quicknes@1.0.3",
-      "snes9x-next": "npm:snes9x-next@^1.0.0",
-      "sparkmd5": "npm:spark-md5@^3.0.2",
-      "vba-next": "npm:vba-next@^1.0.0",
-      "vecx": "npm:vecx@^1.0.0",
-      "x-retro": "github:matthewbauer/x-retro@master"
-    },
-    "devDependencies": {
-      "babel": "npm:babel-core@^5.8.24",
-      "babel-runtime": "npm:babel-runtime@^5.8.24",
-      "core-js": "npm:core-js@^1.1.4"
-    },
-    "overrides": {
-      "github:mohayonao/web-audio-api-shim@0.3.0": {
-        "main": "build/web-audio-api-shim.js",
-        "format": "global"
-      },
-      "github:webcomponents/webcomponentsjs@0.7.10": {
-        "main": "webcomponents-lite.js"
-      },
-      "npm:jszip@3.10.2": {
-        "main": "dist/jszip.min.js",
-        "format": "cjs",
-        "dependencies": {}
-      }
-    }
+  "type": "module",
+  "dependencies": {
+    "gambatte": "1.0.0",
+    "gw": "1.0.0",
+    "jszip": "3.10.2",
+    "localforage": "1.10.0",
+    "nestopia": "1.0.0",
+    "picodrive": "1.0.0",
+    "quicknes": "1.0.3",
+    "snes9x-next": "1.0.0",
+    "spark-md5": "3.0.2",
+    "vba-next": "1.0.0",
+    "vecx": "1.0.0"
   },
   "devDependencies": {
-    "ava": "^8.6.1",
     "http-server": "^14.1.1",
-    "ini": "^7.0.0",
-    "jspm": "^0.16.55"
+    "ini": "^7.0.0"
   },
   "scripts": {
-    "start": "http-server -o",
-    "install": "jspm install -y",
-    "test": "npm run build && ava",
-    "build": "jspm bundle index.js"
-  },
-  "ava": {
-    "files": [
-      "test.js"
-    ]
+    "start": "http-server -o -c-1",
+    "postinstall": "node scripts/vendor.js",
+    "vendor": "node scripts/vendor.js",
+    "test": "node --test test.js"
   }
 }

@@ -4,4 +4,4 @@ npm-debug.log
 .travis.yml
 *.sav
 *.py
-jspm_packages
+vendor

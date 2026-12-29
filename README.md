@@ -17,4 +17,8 @@ npm install
 npm start
 ```
 
-Then navigate to [localhost:8080](http://localhost:8080) in your browser (Chrome, Safari, Opera, Firefox all work).
+That opens [localhost:8080](http://localhost:8080) in your browser.
+
+There's no build step. `npm install` copies the libraries and emulator cores
+into `vendor/` as ES modules (see `scripts/vendor.js`), and the page loads them
+directly. To deploy, publish the repo as-is along with `vendor/`.

@@ -1,10 +1,11 @@
-const sparkmd5 = require('sparkmd5')
-const JSZip = require('jszip')
-const localForage = require('localforage')
-require('x-retro')
+import SparkMD5 from './vendor/spark-md5.js'
+import JSZip from './vendor/jszip.js'
+import localForage from './vendor/localforage.js'
+import { wrapCore } from './retro.js'
+import { Player, GameRejected } from './player.js'
+import { getExtension } from './utils.js'
 
-const settings = require('./settings.json!')
-const utils = require('./utils')
+const settings = await fetch('settings.json').then((response) => response.json())
 
 const $ = (id) => document.getElementById(id)
 const draghint = $('draghint')
@@ -16,7 +17,8 @@ const menuButton = $('menu-button')
 const chooser = $('chooser')
 const savechooser = $('savechooser')
 
-let retro = null
+// The game that's loaded: { player, canvas, md5, name }
+let game = null
 let autosaver = 0
 let lastGame = null
 let toastTimer = 0
@@ -33,7 +35,7 @@ function toast (message) {
   toastTimer = setTimeout(() => hide(el), 4000)
 }
 
-const playing = () => retro && retro.player && hidden(errorScreen)
+const playing = () => game && hidden(errorScreen)
 
 $('formats').textContent = Object.keys(settings.extensions).concat('zip').map((ext) => '.' + ext).join(' ')
 
@@ -52,61 +54,66 @@ function showError (message, canDeleteSave) {
 
 function stopGame () {
   clearInterval(autosaver)
-  window.removeEventListener('keydown', onkey)
-  window.removeEventListener('keyup', onkey)
-  if (retro) {
-    if (retro.player && retro.running) retro.stop()
-    retro.remove()
+  if (game) {
+    game.player.destroy()
+    game.canvas.remove()
+    game = null
   }
   overlay.textContent = ''
 }
 
 function writeSave () {
   return Promise.resolve()
-    .then(() => localForage.setItem(retro.md5, new Uint8Array(retro.core.serialize())))
+    .then(() => localForage.setItem(game.md5, game.player.saveState()))
     .catch(console.error)
 }
 
-function removeSave () {
-  return localForage.removeItem(retro.md5).catch(console.error)
+function removeSave (md5) {
+  return localForage.removeItem(md5).catch(console.error)
 }
 
-function play (rom, extension) {
-  return Promise.resolve().then(function () {
-    if (!rom) throw new Error('no rom!')
-    lastGame = { rom, extension }
-    window.retro = retro = document.createElement('canvas', 'x-retro')
-    document.body.appendChild(retro)
-    retro.md5 = sparkmd5.ArrayBuffer.hash(rom)
-    retro.name = settings.extensions[extension]
-    const overlayPath = settings.overlays[retro.name]
-    return Promise.all([
-      System.import(retro.name),
-      localForage.getItem(retro.md5),
-      overlayPath && 'ontouchstart' in window ? System.import(overlayPath + 'index.json!') : undefined
-    ]).then(function ([core, save, buttons]) {
-      if (buttons) createOverlay(buttons, overlayPath)
-      retro.core = core
-      retro.game = rom
-      if (save != null) core.unserialize(new Uint8Array(save))
-      core.set_input_poll(function () {
-        const gamepads = navigator.getGamepads ? navigator.getGamepads() : null
-        if (gamepads && gamepads[0]) retro.player.inputs = gamepads
-      })
-      retro.player.inputs = [{ buttons: {} }]
-      retro.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false })
-      hide(loading)
-      show(overlay)
-      show(menuButton)
-      autosaver = setInterval(writeSave, 1000)
-      window.addEventListener('keydown', onkey)
-      window.addEventListener('keyup', onkey)
-      retro.start()
-    })
-  }).catch(function (e) {
+async function play (rom, extension) {
+  const name = settings.extensions[extension]
+  const md5 = SparkMD5.ArrayBuffer.hash(rom)
+  lastGame = { rom, extension, md5 }
+  const overlayPath = settings.overlays[name]
+  const [createCore, save, buttons] = await Promise.all([
+    import(`./vendor/cores/${name}.js`).then((module) => module.default),
+    localForage.getItem(md5),
+    overlayPath && 'ontouchstart' in window
+      ? fetch(overlayPath + 'index.json').then((response) => response.json())
+      : undefined
+  ])
+  const canvas = document.createElement('canvas')
+  document.body.appendChild(canvas)
+  canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false })
+  let player
+  try {
+    player = new Player(canvas, wrapCore(createCore()), rom)
+    if (save != null) player.loadState(new Uint8Array(save))
+  } catch (e) {
+    if (player) player.destroy()
+    canvas.remove()
+    throw e
+  }
+  game = { canvas, md5, name, player }
+  if (buttons) createOverlay(buttons, overlayPath)
+  hide(loading)
+  show(overlay)
+  show(menuButton)
+  autosaver = setInterval(writeSave, 1000)
+  game.player.start()
+}
+
+function playOrFail (rom, extension) {
+  if (!rom) {
+    showError("That file doesn't look like a game I can play. Supported: " + $('formats').textContent)
+    return
+  }
+  return play(rom, extension).catch(function (e) {
     console.error(e)
-    if (!rom) {
-      showError("That file doesn't look like a game I can play. Supported: " + $('formats').textContent)
+    if (e instanceof GameRejected) {
+      showError("That game didn't load. The file might be damaged, or it's for a different system.")
     } else {
       showError("The game couldn't be started.", true)
     }
@@ -116,18 +123,18 @@ function play (rom, extension) {
 async function unzip (buffer) {
   const zip = await JSZip.loadAsync(buffer)
   for (const file of zip.file(/.*/)) {
-    const extension = utils.getExtension(file.name)
+    const extension = getExtension(file.name)
     if (settings.extensions[extension]) {
       return { rom: await file.async('uint8array'), extension }
     }
   }
-  return { rom: null, extension: 'zip' }
+  return { rom: null }
 }
 
 function loadData (filename, buffer) {
   hide(draghint)
   show(loading)
-  const extension = utils.getExtension(filename)
+  const extension = getExtension(filename)
   let found
   if (extension === 'zip') {
     found = unzip(buffer).catch(function (e) {
@@ -137,7 +144,7 @@ function loadData (filename, buffer) {
   } else {
     found = Promise.resolve({ rom: settings.extensions[extension] ? buffer : null, extension })
   }
-  return found.then(({ rom, extension }) => play(rom, extension))
+  return found.then(({ rom, extension }) => playOrFail(rom, extension))
 }
 
 function load (file) {
@@ -166,15 +173,12 @@ function loadFromUrl (url, filename) {
 }
 
 if (location.search.length > 1) {
-  window.url = location.search.substr(1)
-  window.filename = window.url.split('/').pop()
-  if (settings.urlPrefix && window.url.startsWith('http')) {
-    window.url = settings.urlPrefix + window.url
+  let url = location.search.substr(1)
+  const filename = url.split('/').pop()
+  if (settings.urlPrefix && url.startsWith('http')) {
+    url = settings.urlPrefix + url
   }
-}
-
-if (window.url && window.filename) {
-  loadFromUrl(window.url, window.filename)
+  loadFromUrl(url, filename)
 } else {
   hide(loading)
   show(draghint)
@@ -186,17 +190,22 @@ if (navigator.serviceWorker) {
 
 // Input
 
-function setButton (id, pressed) {
-  const buttons = retro.player.inputs[0].buttons
-  if (buttons[id] == null) buttons[id] = {}
-  buttons[id].pressed = pressed
-}
-
 function onkey (event) {
   if (event.metaKey || event.ctrlKey || event.altKey) return
-  if (!retro.running || !settings.keys.hasOwnProperty(event.which)) return
-  setButton(settings.keys[event.which], event.type === 'keydown')
+  if (!game || !game.player.running || !settings.keys.hasOwnProperty(event.which)) return
+  game.player.keys[settings.keys[event.which]] = event.type === 'keydown'
   event.preventDefault()
+}
+
+window.addEventListener('keydown', onkey)
+window.addEventListener('keyup', onkey)
+
+// Browsers keep audio off until the page gets a click or key press, and
+// dropping a file doesn't count.
+for (const type of ['keydown', 'pointerdown', 'touchend']) {
+  window.addEventListener(type, function () {
+    if (game && game.player.running && game.player.audio.state === 'suspended') game.player.audio.resume().catch(() => {})
+  })
 }
 
 function createOverlay (buttons, prefix) {
@@ -221,8 +230,8 @@ function createOverlay (buttons, prefix) {
     if (button.id != null) {
       el.style['z-index'] = 2
       const press = function (event) {
-        if (retro.player) {
-          setButton(button.id, event.type === 'mousedown' || event.type === 'touchstart')
+        if (game) {
+          game.player.keys[button.id] = event.type === 'mousedown' || event.type === 'touchstart'
           event.preventDefault()
         }
       }
@@ -237,7 +246,7 @@ function createOverlay (buttons, prefix) {
 // Menu
 
 function openMenu () {
-  if (retro.running) retro.stop()
+  game.player.stop()
   hide(overlay)
   hide(menuButton)
   show(menu)
@@ -247,7 +256,7 @@ function resume () {
   hide(menu)
   show(overlay)
   show(menuButton)
-  if (!retro.running) retro.start()
+  game.player.start()
 }
 
 function toggleMenu () {
@@ -283,8 +292,7 @@ window.addEventListener('mousemove', function () {
 })
 
 function reset () {
-  if (retro.running) retro.stop()
-  retro.core.reset()
+  game.player.reset()
   resume()
 }
 
@@ -292,22 +300,20 @@ $('resume').addEventListener('click', resume)
 $('reset').addEventListener('click', reset)
 
 $('delete-save').addEventListener('click', function () {
-  removeSave().then(reset)
+  removeSave(game.md5).then(reset)
 })
 
 $('mute').addEventListener('click', function () {
-  const gain = retro.player.destination.gain
-  const muted = gain.value === 0
-  gain.value = muted ? 1 : 0
-  this.textContent = muted ? 'mute' : 'unmute'
+  game.player.muted = !game.player.muted
+  this.textContent = game.player.muted ? 'unmute' : 'mute'
   resume()
 })
 
 $('save').addEventListener('click', function () {
-  const blob = new Blob([new Uint8Array(retro.core.serialize())], { type: 'application/octet-stream' })
+  const blob = new Blob([game.player.saveState()], { type: 'application/octet-stream' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = retro.md5 + '.' + retro.name + '.sav'
+  a.download = game.md5 + '.' + game.name + '.sav'
   document.body.appendChild(a)
   a.click()
   a.remove()
@@ -323,7 +329,7 @@ savechooser.addEventListener('change', function () {
   const reader = new FileReader()
   reader.addEventListener('load', function () {
     try {
-      retro.core.unserialize(new Uint8Array(reader.result))
+      game.player.loadState(new Uint8Array(reader.result))
       resume()
     } catch (e) {
       console.error(e)
@@ -337,19 +343,18 @@ savechooser.addEventListener('change', function () {
 
 $('try-another').addEventListener('click', function () {
   stopGame()
-  retro = window.retro = null
   hide(errorScreen)
   history.replaceState(null, '', location.pathname)
   show(draghint)
 })
 
 $('delete-and-retry').addEventListener('click', function () {
-  const { rom, extension } = lastGame
-  removeSave().then(function () {
+  const { rom, extension, md5 } = lastGame
+  removeSave(md5).then(function () {
     stopGame()
     hide(errorScreen)
     show(loading)
-    play(rom, extension)
+    playOrFail(rom, extension)
   })
 })
 
@@ -390,8 +395,8 @@ window.addEventListener('focus', () => draghint.classList.remove('hover'))
 // so the error doesn't repeat every frame.
 window.addEventListener('error', function (event) {
   console.error(event.error || event.message)
-  if (retro && retro.player && hidden(errorScreen)) {
-    if (retro.running) retro.stop()
+  if (game && hidden(errorScreen)) {
+    game.player.stop()
     clearInterval(autosaver)
     showError('The game crashed.', true)
   } else {

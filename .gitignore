@@ -1,8 +1,5 @@
 node_modules
-jspm_packages
+vendor
 npm-debug.log
 *.sav
-config.js
-build.js
-build.js.map
-build.zip
+package-lock.json
