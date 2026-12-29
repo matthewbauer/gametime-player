@@ -278,6 +278,29 @@ export class Player {
     if (!this.core.unserialize(data)) throw new Error("the core couldn't load this save")
   }
 
+  // The cartridge's battery-backed memory (the game's own save) and its
+  // clock, for the games that have them: { sram, rtc }, as copies.
+  readBattery () {
+    const battery = {}
+    for (const [name, id] of this.batteryRegions()) {
+      const memory = this.core.get_memory_data(id)
+      if (memory.length) battery[name] = memory.slice()
+    }
+    return battery
+  }
+
+  writeBattery (battery) {
+    for (const [name, id] of this.batteryRegions()) {
+      const memory = this.core.get_memory_data(id)
+      const saved = battery[name]
+      if (saved && saved.length === memory.length) memory.set(saved)
+    }
+  }
+
+  batteryRegions () {
+    return [['sram', this.core.MEMORY_SAVE_RAM], ['rtc', this.core.MEMORY_RTC]]
+  }
+
   destroy () {
     this.stop()
     this.audio.close().catch(() => {})

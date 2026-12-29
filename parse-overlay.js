@@ -20,12 +20,12 @@ for (var j = 0; j < overlays['overlay' + i + '_descs']; j++) {
     "down": 13,
     "start": 9,
     "select": 8,
-    "a": 0,
-    "b": 1,
+    "a": 1,
+    "b": 0,
     "l": 4,
     "r": 5,
-    "x": 2,
-    "y": 3
+    "x": 3,
+    "y": 2
   }[data[0]]
   if (id !== undefined) {
     button.id = id

@@ -41,14 +41,17 @@ $('formats').textContent = Object.keys(settings.extensions).concat('zip').map((e
 
 // Game loading
 
-function showError (message, canDeleteSave) {
+class CoreDownloadFailed extends Error {}
+
+function showError (message, { deleteSave = false, retry = false } = {}) {
   hide(loading)
   hide(draghint)
   hide(menu)
   hide(overlay)
   hide(menuButton)
   $('error-message').textContent = message
-  $('clear-save').classList.toggle('hidden', !canDeleteSave)
+  $('clear-save').classList.toggle('hidden', !deleteSave)
+  $('retry').classList.toggle('hidden', !retry)
   show(errorScreen)
 }
 
@@ -60,16 +63,49 @@ function stopGame () {
     game = null
   }
   overlay.textContent = ''
+  document.body.classList.remove('overlay-menu')
+}
+
+// Each game has two saves, both keyed by the ROM's MD5:
+//   <md5>          a snapshot of the whole emulator, to resume where you left off
+//   <md5>.battery  the cartridge's own save memory, written only when it changes
+// If a snapshot goes bad, the game can still start from its in-game save.
+const batteryKey = (md5) => md5 + '.battery'
+
+function sameBattery (a, b) {
+  for (const name of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (!a[name] || !b[name] || a[name].length !== b[name].length) return false
+    for (let i = 0; i < a[name].length; i++) if (a[name][i] !== b[name][i]) return false
+  }
+  return true
 }
 
 function writeSave () {
-  return Promise.resolve()
-    .then(() => localForage.setItem(game.md5, game.player.saveState()))
-    .catch(console.error)
+  const { md5, player } = game
+  const writes = [localForage.setItem(md5, player.saveState())]
+  const battery = player.readBattery()
+  if (Object.keys(battery).length && !sameBattery(battery, game.battery)) {
+    game.battery = battery
+    writes.push(localForage.setItem(batteryKey(md5), battery))
+  }
+  return Promise.all(writes)
 }
 
-function removeSave (md5) {
+function autosave () {
+  Promise.resolve().then(writeSave).catch(console.error)
+}
+
+// Catch the last second before the tab goes away or into the background.
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'hidden' && playing() && game.player.running) autosave()
+})
+
+function removeSnapshot (md5) {
   return localForage.removeItem(md5).catch(console.error)
+}
+
+function removeAllSaves (md5) {
+  return Promise.all([localForage.removeItem(md5), localForage.removeItem(batteryKey(md5))]).catch(console.error)
 }
 
 async function play (rom, extension) {
@@ -77,11 +113,17 @@ async function play (rom, extension) {
   const md5 = SparkMD5.ArrayBuffer.hash(rom)
   lastGame = { rom, extension, md5 }
   const overlayPath = settings.overlays[name]
-  const [createCore, save, buttons] = await Promise.all([
-    import(`./vendor/cores/${name}.js`).then((module) => module.default),
+  const [createCore, save, battery, buttons] = await Promise.all([
+    import(`./vendor/cores/${name}.js`).then((module) => module.default, function (e) {
+      throw new CoreDownloadFailed(e.message)
+    }),
     localForage.getItem(md5),
+    localForage.getItem(batteryKey(md5)),
     overlayPath && 'ontouchstart' in window
-      ? fetch(overlayPath + 'index.json').then((response) => response.json())
+      ? fetch(overlayPath + 'index.json').then((response) => response.json()).catch(function (e) {
+        // Not worth stopping the game over; it just plays without touch controls.
+        console.error(e)
+      })
       : undefined
   ])
   const canvas = document.createElement('canvas')
@@ -90,18 +132,19 @@ async function play (rom, extension) {
   let player
   try {
     player = new Player(canvas, wrapCore(createCore()), rom)
+    if (battery) player.writeBattery(battery)
     if (save != null) player.loadState(new Uint8Array(save))
   } catch (e) {
     if (player) player.destroy()
     canvas.remove()
     throw e
   }
-  game = { canvas, md5, name, player }
+  game = { canvas, md5, name, player, battery: player.readBattery() }
   if (buttons) createOverlay(buttons, overlayPath)
   hide(loading)
   show(overlay)
   show(menuButton)
-  autosaver = setInterval(writeSave, 1000)
+  autosaver = setInterval(autosave, 1000)
   game.player.start()
 }
 
@@ -114,8 +157,10 @@ function playOrFail (rom, extension) {
     console.error(e)
     if (e instanceof GameRejected) {
       showError("That game didn't load. The file might be damaged, or it's for a different system.")
+    } else if (e instanceof CoreDownloadFailed) {
+      showError("Couldn't download the emulator for this game. Check your connection and try again.", { retry: true })
     } else {
-      showError("The game couldn't be started.", true)
+      showError("The game couldn't be started.", { deleteSave: true })
     }
   })
 }
@@ -200,6 +245,14 @@ function onkey (event) {
 window.addEventListener('keydown', onkey)
 window.addEventListener('keyup', onkey)
 
+// Key-ups that happen while paused or in another window never reach onkey, so
+// forget what was held rather than leave buttons stuck down.
+function releaseKeys () {
+  if (game) game.player.keys = {}
+}
+
+window.addEventListener('blur', releaseKeys)
+
 // Browsers keep audio off until the page gets a click or key press, and
 // dropping a file doesn't count.
 for (const type of ['keydown', 'pointerdown', 'touchend']) {
@@ -214,6 +267,17 @@ function createOverlay (buttons, prefix) {
     if (button.src) {
       el = document.createElement('img')
       el.setAttribute('src', prefix + button.src)
+      el.draggable = false
+      // The overlay's own menu icon has no button id; it opens our menu and
+      // replaces the ⋯ button, which would otherwise cover the R button.
+      if (button.src === 'rgui.png') {
+        el.style.cursor = 'pointer'
+        el.addEventListener('click', function (event) {
+          event.stopPropagation()
+          openMenu()
+        })
+        document.body.classList.add('overlay-menu')
+      }
     } else {
       el = document.createElement('div')
     }
@@ -229,15 +293,25 @@ function createOverlay (buttons, prefix) {
     }
     if (button.id != null) {
       el.style['z-index'] = 2
-      const press = function (event) {
-        if (game) {
-          game.player.keys[button.id] = event.type === 'mousedown' || event.type === 'touchstart'
-          event.preventDefault()
-        }
+      // A button stays down until every finger (or the mouse) on it lets go.
+      const pointers = new Set()
+      el.addEventListener('pointerdown', function (event) {
+        event.preventDefault()
+        pointers.add(event.pointerId)
+        if (game) game.player.keys[button.id] = true
+        el.setPointerCapture(event.pointerId)
+      })
+      const release = function (event) {
+        pointers.delete(event.pointerId)
+        if (game && pointers.size === 0) game.player.keys[button.id] = false
       }
-      for (const type of ['mousedown', 'mousemove', 'mouseup', 'touchstart', 'touchmove', 'touchend']) {
-        el.addEventListener(type, press, { passive: false })
-      }
+      el.addEventListener('pointerup', release)
+      el.addEventListener('pointercancel', release)
+      // A long press fires contextmenu, which would otherwise open our menu.
+      el.addEventListener('contextmenu', function (event) {
+        event.preventDefault()
+        event.stopPropagation()
+      })
     }
     overlay.appendChild(el)
   })
@@ -247,6 +321,7 @@ function createOverlay (buttons, prefix) {
 
 function openMenu () {
   game.player.stop()
+  releaseKeys()
   hide(overlay)
   hide(menuButton)
   show(menu)
@@ -300,7 +375,11 @@ $('resume').addEventListener('click', resume)
 $('reset').addEventListener('click', reset)
 
 $('delete-save').addEventListener('click', function () {
-  removeSave(game.md5).then(reset)
+  const { rom, extension, md5 } = lastGame
+  hide(menu)
+  show(loading)
+  stopGame()
+  removeAllSaves(md5).then(() => playOrFail(rom, extension))
 })
 
 $('mute').addEventListener('click', function () {
@@ -341,6 +420,13 @@ savechooser.addEventListener('change', function () {
 
 // Error screen
 
+$('retry').addEventListener('click', function () {
+  stopGame()
+  hide(errorScreen)
+  show(loading)
+  playOrFail(lastGame.rom, lastGame.extension)
+})
+
 $('try-another').addEventListener('click', function () {
   stopGame()
   hide(errorScreen)
@@ -350,12 +436,10 @@ $('try-another').addEventListener('click', function () {
 
 $('delete-and-retry').addEventListener('click', function () {
   const { rom, extension, md5 } = lastGame
-  removeSave(md5).then(function () {
-    stopGame()
-    hide(errorScreen)
-    show(loading)
-    playOrFail(rom, extension)
-  })
+  stopGame()
+  hide(errorScreen)
+  show(loading)
+  removeSnapshot(md5).then(() => playOrFail(rom, extension))
 })
 
 // Picking a game
@@ -398,7 +482,7 @@ window.addEventListener('error', function (event) {
   if (game && hidden(errorScreen)) {
     game.player.stop()
     clearInterval(autosaver)
-    showError('The game crashed.', true)
+    showError('The game crashed.', { deleteSave: true })
   } else {
     toast('Something went wrong. Check the console for details.')
   }

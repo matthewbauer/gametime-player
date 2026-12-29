@@ -130,6 +130,10 @@ canvas {
   text-align: right;
 }
 
+.overlay-menu .menu-button {
+  display: none;
+}
+
 .menu-button {
   position: fixed;
   top: .75em;
@@ -148,8 +152,19 @@ canvas {
   opacity: 1;
 }
 
+/* Sits above the game canvas but lets taps outside the buttons through. */
 .overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
   opacity: .5;
+  pointer-events: none;
+}
+
+.overlay > * {
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-touch-callout: none;
 }
 
 .toast {

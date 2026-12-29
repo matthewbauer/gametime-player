@@ -16,7 +16,7 @@ const libs = {
   localforage: 'localforage/dist/localforage.min.js'
 }
 
-const cores = ['gambatte', 'gw', 'nestopia', 'picodrive', 'quicknes', 'snes9x-next', 'vba-next', 'vecx']
+const cores = ['gambatte', 'gw', 'picodrive', 'quicknes', 'snes9x-next', 'vba-next', 'vecx']
 
 function version (pkg) {
   return require(pkg + '/package.json').version
