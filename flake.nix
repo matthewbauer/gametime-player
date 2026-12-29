@@ -209,9 +209,37 @@
             cp ${sevenzip}/* $out/
             ${lib.concatMapStrings (core: "cp ${core}/* $out/cores/\n") (lib.attrValues cores)}
           '';
+
+          # The whole static site, ready to publish: the page, vendor/, and the
+          # overlay folders settings.json uses. The overlays are a git submodule,
+          # which flakes leave out unless asked: nix build '.?submodules=1#site'.
+          site =
+            let
+              settings = builtins.fromJSON (builtins.readFile ./settings.json);
+              overlays = map (dir: ./. + "/${lib.removePrefix "./" (lib.removeSuffix "/" dir)}")
+                (lib.unique (lib.attrValues settings.overlays));
+              missing = builtins.filter (dir: !builtins.pathExists dir) overlays;
+              files = lib.fileset.toSource {
+                root = ./.;
+                fileset = lib.fileset.unions ([
+                  ./index.html ./index.css ./index.js ./player.js ./retro.js ./utils.js
+                  ./worker.js ./settings.json ./icon ./LICENSE
+                ] ++ map lib.fileset.maybeMissing overlays);
+              };
+            in
+            # Fail when building rather than evaluating, so `nix flake check`
+            # still works without the submodule.
+            pkgs.runCommand "gametime-player-site" { } (if missing != [ ] then ''
+              echo "the overlays submodule is missing; build with: nix build '.?submodules=1#site'" >&2
+              exit 1
+            '' else ''
+              cp -r ${files} $out
+              chmod -R u+w $out
+              cp -r ${vendor} $out/vendor
+            '');
         in
         cores // {
-          inherit libs vendor sevenzip;
+          inherit libs vendor sevenzip site;
           default = vendor;
           # asm.js (no WebAssembly) build of one core, to compare speed with.
           gambatte-asmjs = mkCore { name = "gambatte"; makefile = "Makefile.libretro"; wasm = false; };

@@ -22,8 +22,15 @@ Then open [localhost:8080](http://localhost:8080).
 `nix build` compiles the emulator cores to WebAssembly with Emscripten, using
 the sources nixpkgs pins for its own libretro cores, and puts them in `vendor/`
 along with the few JavaScript libraries the page uses. The page itself has no
-build step. To deploy, publish the repo with `vendor/` copied in
-(`cp -rL vendor <site>/`).
+build step.
+
+To deploy, build the whole site (the page, `vendor/` and the overlays it
+uses) and publish the result:
+
+```sh
+nix build '.?submodules=1#site'   # the overlays are a git submodule
+cp -rL result <somewhere to publish>
+```
 
 Other useful commands:
 
