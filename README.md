@@ -2,9 +2,47 @@
 
 A super simple JavaScript based libretro frontend.
 
+[![The gametime-player drop screen](screenshot.png)](https://matthewbauer.us/gametime-player/)
+
+**[Play it now](https://matthewbauer.us/gametime-player/)**: drop a ROM on the page. Runs Game Boy, GBA, NES, SNES, N64, Genesis and more in the browser, with no install.
+
 ## Demo
 
-A running demo is available at https://matthewbauer.us/gametime-player/. There's also a Chrome App (built from the chrome branch) available at https://chrome.google.com/webstore/detail/gpemu/jhficiigpnhhaojldmanflihieepanbb.
+A running demo is available at https://matthewbauer.us/gametime-player/.
+
+## Cores
+
+| System | Core |
+|---|---|
+| Game Boy, Game Boy Color | Gambatte |
+| Game Boy Advance | mGBA |
+| NES | Nestopia |
+| SNES | Snes9x |
+| Master System, Game Gear, Genesis / Mega Drive | Genesis Plus GX |
+| 32X | PicoDrive |
+| Game & Watch | gw |
+| Vectrex | vecx |
+| PC Engine / TurboGrafx-16 | Beetle PCE Fast |
+| Atari 2600 | Stella 2014 |
+| Atari 7800 | ProSystem |
+| Neo Geo Pocket (Color) | Beetle NeoPop |
+| WonderSwan (Color) | Beetle WonderSwan |
+| Virtual Boy | Beetle VB |
+| Pokémon Mini | PokeMini |
+| ZX Spectrum | Fuse |
+| Nintendo 64 | Mupen64Plus-Next |
+| Commodore 64 | VICE |
+| Atari 400/800/XL/XE | Atari800 |
+| Arcade (zips of MAME 0.78 romsets) | MAME 2003-Plus |
+| TIC-80 | TIC-80 |
+
+A zip with no game for the other systems inside is taken to be an arcade game;
+MAME goes by its name (`pacman.zip`), so keep the romset's name.
+
+Snes9x, Genesis Plus GX, PicoDrive and MAME 2003-Plus are free for
+non-commercial use only.
+The build writes `vendor/SOURCES.txt`, which lists each core's license and the
+exact upstream source it was built from; the page links to it.
 
 ## Installing
 
@@ -60,37 +98,3 @@ fixtures folder as `cube.z64` and `gridlee.zip` to run those tests by hand.
 `bench.html` times each core (open it while `nix run .#serve` is running).
 `nix build .#gambatte-asmjs` builds Gambatte as plain JavaScript instead of
 WebAssembly, for comparison.
-
-## Cores
-
-| System | Core |
-|---|---|
-| Game Boy, Game Boy Color | Gambatte |
-| Game Boy Advance | mGBA |
-| NES | Nestopia |
-| SNES | Snes9x |
-| Master System, Game Gear, Genesis / Mega Drive | Genesis Plus GX |
-| 32X | PicoDrive |
-| Game & Watch | gw |
-| Vectrex | vecx |
-| PC Engine / TurboGrafx-16 | Beetle PCE Fast |
-| Atari 2600 | Stella 2014 |
-| Atari 7800 | ProSystem |
-| Neo Geo Pocket (Color) | Beetle NeoPop |
-| WonderSwan (Color) | Beetle WonderSwan |
-| Virtual Boy | Beetle VB |
-| Pokémon Mini | PokeMini |
-| ZX Spectrum | Fuse |
-| Nintendo 64 | Mupen64Plus-Next |
-| Commodore 64 | VICE |
-| Atari 400/800/XL/XE | Atari800 |
-| Arcade (zips of MAME 0.78 romsets) | MAME 2003-Plus |
-| TIC-80 | TIC-80 |
-
-A zip with no game for the other systems inside is taken to be an arcade game;
-MAME goes by its name (`pacman.zip`), so keep the romset's name.
-
-Snes9x, Genesis Plus GX, PicoDrive and MAME 2003-Plus are free for
-non-commercial use only.
-The build writes `vendor/SOURCES.txt`, which lists each core's license and the
-exact upstream source it was built from; the page links to it.

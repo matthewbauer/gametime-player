@@ -31,7 +31,7 @@ settings.controls.fakegenesis = settings.controls.genesis_plus_gx
 settings.overlays.fakesnes = settings.overlays.snes9x
 
 // The web server.
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.txt': 'text/plain' }
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json' }
 const strayRequests = []
 const server = http.createServer(function (request, response) {
   const url = decodeURIComponent(new URL(request.url, 'http://x').pathname)

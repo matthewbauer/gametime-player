@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#111">
+        <link rel="icon" href="icon/128.png">
+        <title>About gametime-player: a free browser emulator for SNES, NES, N64, GBA and more</title>
+        <meta name="description" content="Which systems and file types gametime-player plays, its controls, how saves work, and where your ROMs go (nowhere: they stay on your device).">
+        <link rel="canonical" href="https://matthewbauer.us/gametime-player/about.html">
+        <meta property="og:type" content="website">
+        <meta property="og:title" content="About gametime-player">
+        <meta property="og:description" content="Browser emulator for 20+ systems. No install or account.">
+        <meta property="og:url" content="https://matthewbauer.us/gametime-player/about.html">
+        <meta property="og:image" content="https://matthewbauer.us/gametime-player/og.png">
+        <meta name="twitter:card" content="summary_large_image">
+        <style>
+            body {
+                margin: 0 auto;
+                max-width: 42em;
+                padding: 1.5em;
+                background: #111;
+                color: #ddd;
+                font: 16px/1.6 system-ui, -apple-system, sans-serif;
+            }
+            h1, h2 { font-weight: 500; }
+            h2 { margin-top: 2em; font-size: 1.2em; }
+            a { color: #9cf; }
+            table { border-collapse: collapse; width: 100%; }
+            th, td { text-align: left; vertical-align: top; padding: .3em .8em .3em 0; border-bottom: 1px solid #2a2a2a; }
+            th { font-weight: 500; color: #999; }
+            code { color: #bbb; }
+            .play { display: inline-block; margin: .5em 0; padding: .4em 1em; border: 1px solid #444; border-radius: 6px; color: #ddd; text-decoration: none; }
+            .play:hover { border-color: #888; }
+        </style>
+    </head>
+    <body>
+        <h1>gametime-player</h1>
+        <p>A free, open-source emulator that runs in your browser. Drop a ROM on the page and play: no install, no account, no plugins. It runs Game Boy, Game Boy Advance, NES, SNES, Nintendo 64, Genesis and more than a dozen other systems, using libretro cores compiled to WebAssembly.</p>
+        <p><a class="play" href="./">play a game</a></p>
+
+        <h2>Systems and file types</h2>
+        <table>
+            <tr><th>System</th><th>File types</th><th>Emulator</th></tr>
+            <tr><td>Game Boy, Game Boy Color</td><td><code>.gb .gbc</code></td><td>Gambatte</td></tr>
+            <tr><td>Game Boy Advance</td><td><code>.gba</code></td><td>mGBA</td></tr>
+            <tr><td>NES</td><td><code>.nes</code></td><td>Nestopia</td></tr>
+            <tr><td>SNES</td><td><code>.smc .sfc .fig .swc</code></td><td>Snes9x</td></tr>
+            <tr><td>Nintendo 64</td><td><code>.n64 .z64 .v64</code></td><td>Mupen64Plus-Next</td></tr>
+            <tr><td>Genesis / Mega Drive, Master System, Game Gear</td><td><code>.gen .md .smd .sms .gg</code></td><td>Genesis Plus GX</td></tr>
+            <tr><td>32X</td><td><code>.32x</code></td><td>PicoDrive</td></tr>
+            <tr><td>PC Engine / TurboGrafx-16</td><td><code>.pce</code></td><td>Beetle PCE Fast</td></tr>
+            <tr><td>Atari 2600</td><td><code>.a26</code></td><td>Stella 2014</td></tr>
+            <tr><td>Atari 7800</td><td><code>.a78</code></td><td>ProSystem</td></tr>
+            <tr><td>Atari 400/800/XL/XE</td><td><code>.atr .xfd .xex .car .atx .dcm</code></td><td>Atari800</td></tr>
+            <tr><td>Neo Geo Pocket (Color)</td><td><code>.ngp .ngc</code></td><td>Beetle NeoPop</td></tr>
+            <tr><td>WonderSwan (Color)</td><td><code>.ws .wsc</code></td><td>Beetle WonderSwan</td></tr>
+            <tr><td>Virtual Boy</td><td><code>.vb .vboy</code></td><td>Beetle VB</td></tr>
+            <tr><td>Pokémon Mini</td><td><code>.min</code></td><td>PokeMini</td></tr>
+            <tr><td>Game &amp; Watch</td><td><code>.mgw</code></td><td>gw</td></tr>
+            <tr><td>Vectrex</td><td><code>.vec</code></td><td>vecx</td></tr>
+            <tr><td>ZX Spectrum</td><td><code>.tzx .tap .z80 .sna .szx</code></td><td>Fuse</td></tr>
+            <tr><td>Commodore 64</td><td><code>.d64 .t64 .prg .crt .g64</code></td><td>VICE</td></tr>
+            <tr><td>TIC-80</td><td><code>.tic</code></td><td>TIC-80</td></tr>
+            <tr><td>Arcade (MAME 0.78 romsets)</td><td><code>.zip</code></td><td>MAME 2003-Plus</td></tr>
+        </table>
+        <p>Games can also be inside a zip, 7z, tar, gz or xz file.</p>
+
+        <h2>Controls</h2>
+        <p>Keyboard, a gamepad, or on a phone or tablet, buttons on the screen (Game Boy, GBA, NES and SNES). On most systems the keyboard works like this:</p>
+        <table>
+            <tr><th>Button</th><th>Key</th></tr>
+            <tr><td>A B X Y</td><td>A B X Y keys</td></tr>
+            <tr><td>L R</td><td>L R keys</td></tr>
+            <tr><td>D-pad</td><td>arrow keys</td></tr>
+            <tr><td>Start</td><td>Enter</td></tr>
+            <tr><td>Select</td><td>Shift</td></tr>
+            <tr><td>Menu</td><td>Esc or right-click; on a gamepad, Home or hold Select+Start</td></tr>
+        </table>
+
+        <h2>Install it</h2>
+        <p>In Chrome or Edge on a computer, you can install it as an app: use the install button at the right of the address bar. It gets its own window, works offline for systems you've played before, and shows up under "Open with" for game files, so you can open them straight from your file manager.</p>
+
+        <h2>Saves</h2>
+        <p>There's no save button to remember. The game's own save (what it writes to the cartridge) is stored as soon as it changes, and a snapshot of the whole game is taken every 15 seconds and whenever you pause or switch tabs. Drop the same game again later and it picks up where you left off.</p>
+        <p>From the pause menu you can download a save to keep or move to another browser, load one back, or start over.</p>
+
+        <h2>Where your games go</h2>
+        <p>Nowhere. The game is read and run in your browser, and isn't uploaded anywhere. Saves are kept in the browser's own storage on your device, so clearing your site data clears them too; download a copy if it matters.</p>
+
+        <h2>Source</h2>
+        <p>The code is on <a href="https://github.com/matthewbauer/gametime-player">GitHub</a>. Every emulator is built from source with Nix, and <a href="vendor/SOURCES.txt">SOURCES.txt</a> lists each one's license and the exact source it came from. Snes9x, Genesis Plus GX, PicoDrive and MAME 2003-Plus are free for non-commercial use only.</p>
+    </body>
+</html>

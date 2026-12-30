@@ -1,0 +1,78 @@
+{
+  "id": "./",
+  "name": "gametime-player",
+  "short_name": "gametime",
+  "description": "Drop a ROM to play. Browser emulator for SNES, NES, N64, Game Boy, GBA, Genesis and more.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#111",
+  "theme_color": "#111",
+  "icons": [
+    {
+      "src": "icon/128.png",
+      "sizes": "128x128",
+      "type": "image/png"
+    },
+    {
+      "src": "icon/512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "./",
+      "name": "Game",
+      "accept": {
+        "application/octet-stream": [
+          ".gb",
+          ".gbc",
+          ".gba",
+          ".nes",
+          ".smc",
+          ".fig",
+          ".sfc",
+          ".swc",
+          ".sms",
+          ".gg",
+          ".gen",
+          ".smd",
+          ".32x",
+          ".mgw",
+          ".vec",
+          ".pce",
+          ".a26",
+          ".a78",
+          ".ngp",
+          ".ngc",
+          ".ws",
+          ".wsc",
+          ".vboy",
+          ".min",
+          ".tzx",
+          ".tap",
+          ".z80",
+          ".sna",
+          ".szx",
+          ".n64",
+          ".z64",
+          ".v64",
+          ".tic",
+          ".d64",
+          ".t64",
+          ".prg",
+          ".g64",
+          ".atr",
+          ".xfd",
+          ".xex",
+          ".car",
+          ".atx"
+        ]
+      }
+    }
+  ],
+  "launch_handler": {
+    "client_mode": "navigate-new"
+  }
+}

@@ -5,8 +5,17 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#111">
         <link rel="icon" href="icon/128.png">
+        <link rel="manifest" href="manifest.webmanifest">
         <link rel="stylesheet" href="index.css">
-        <title>gametime-player</title>
+        <title>Play SNES, NES, N64 & GBA ROMs in Your Browser | gametime-player</title>
+        <meta name="description" content="Drop a ROM to play. Free, open-source browser emulator for SNES, NES, N64, Game Boy, GBA, Genesis and more. No install or account needed.">
+        <link rel="canonical" href="https://matthewbauer.us/gametime-player/">
+        <meta property="og:type" content="website">
+        <meta property="og:title" content="gametime-player: drop a ROM to play">
+        <meta property="og:description" content="Browser emulator for 20+ systems. No install or account needed.">
+        <meta property="og:url" content="https://matthewbauer.us/gametime-player/">
+        <meta property="og:image" content="https://matthewbauer.us/gametime-player/og.png">
+        <meta name="twitter:card" content="summary_large_image">
     </head>
     <body>
         <input type="file" id="chooser" class="chooser">
@@ -17,7 +26,7 @@
                 <h1>drag a game here to play</h1>
             </div>
             <div class="footer">
-                <p class="formats"><a id="sources" href="vendor/SOURCES.txt">emulator source and licenses</a></p>
+                <p class="formats"><a id="about" href="about.html">about</a> · <a id="sources" href="vendor/SOURCES.txt">emulator source and licenses</a></p>
                 <button id="help" class="help" aria-label="help" aria-describedby="help-text">?</button>
                 <div id="help-text" class="help-text" role="tooltip">
                     <p>Drop a game here, or click anywhere to choose a file. Zip, 7z, tar, gz and xz files work too.</p>

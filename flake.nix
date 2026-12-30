@@ -284,8 +284,8 @@
               files = lib.fileset.toSource {
                 root = ./.;
                 fileset = lib.fileset.unions ([
-                  ./index.html ./index.css ./index.js ./player.js ./retro.js ./utils.js
-                  ./worker.js ./settings.json ./icon ./LICENSE
+                  ./index.html ./about.html ./index.css ./index.js ./player.js ./retro.js ./utils.js
+                  ./worker.js ./settings.json ./manifest.webmanifest ./icon ./og.png ./LICENSE
                 ] ++ map lib.fileset.maybeMissing overlays);
               };
             in

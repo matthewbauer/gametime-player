@@ -459,6 +459,14 @@ if (navigator.serviceWorker) {
   navigator.serviceWorker.register('worker.js')
 }
 
+// Opening a game from the desktop when the site is installed as an app (the
+// file_handlers in manifest.webmanifest). Each opens in a fresh window.
+if ('launchQueue' in window) {
+  window.launchQueue.setConsumer(async function (params) {
+    if (params.files.length > 0) load(await params.files[0].getFile())
+  })
+}
+
 // Input
 
 function onkey (event) {
@@ -949,7 +957,7 @@ chooser.addEventListener('change', function () {
 })
 
 // Clicks on these shouldn't open the file picker like the rest of the drop zone.
-for (const id of ['sources', 'help', 'help-text']) {
+for (const id of ['about', 'sources', 'help', 'help-text']) {
   $(id).addEventListener('click', (event) => event.stopPropagation())
 }
 

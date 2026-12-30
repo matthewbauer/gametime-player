@@ -164,13 +164,26 @@ tests.push({
     const shownOnFocus = getComputedStyle(help).visibility === 'visible'
     $('help').click()
     help.click()
-    $('sources').addEventListener('click', (event) => event.preventDefault(), { once: true })
-    $('sources').click()
+    for (const id of ['about', 'sources']) {
+      $(id).addEventListener('click', (event) => event.preventDefault(), { once: true })
+      $(id).click()
+    }
+    // Everything the page plays should open from the desktop once installed,
+    // except archives and types that mostly mean something else (Markdown,
+    // certificates, Visual Basic, DICOM), so the app doesn't turn up under
+    // "Open with" for those. The fake and gone types only exist in this test's
+    // settings.
+    const notHandled = ['.zip', '.7z', '.tar', '.gz', '.tgz', '.xz', '.txz', '.md', '.crt', '.vb', '.dcm']
+    const manifest = await fetch(document.querySelector('link[rel=manifest]').href).then((response) => response.json())
+    const handled = manifest.file_handlers.flatMap((handler) => Object.values(handler.accept).flat()).sort()
+    const listed = $('formats').textContent.split(' ').filter((ext) => !/^\.(fake|gone)/.test(ext) && !notHandled.includes(ext)).sort()
     return {
+      'manifest opens every file type': JSON.stringify(handled) === JSON.stringify(listed),
       'file types listed': /\.gb\b/.test($('formats').textContent) && /\.7z\b/.test($('formats').textContent) && /\.xz\b/.test($('formats').textContent),
       'help shows on focus': hiddenAtFirst && shownOnFocus,
-      'help and source link leave the file picker alone': !pickerOpened,
-      'SOURCES.txt is there': (await fetch($('sources').href)).ok
+      'help, about and source links leave the file picker alone': !pickerOpened,
+      'SOURCES.txt is there': (await fetch($('sources').href)).ok,
+      'about page is there': (await fetch($('about').href)).ok
     }
   }
 })
