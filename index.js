@@ -966,6 +966,14 @@ draghint.addEventListener('click', function () {
   chooser.click()
 })
 
+// Stretch the outline's dash pattern (32 on, 18 off) to go round a whole number
+// of times, so there's no odd short dash where it starts and ends.
+const outline = $('outline')
+new ResizeObserver(function () {
+  const repeats = Math.round(outline.getTotalLength() / 50)
+  if (repeats > 0) outline.setAttribute('pathLength', repeats * 50)
+}).observe(outline.parentNode)
+
 window.addEventListener('drop', function (event) {
   event.preventDefault()
   draghint.classList.remove('hover')

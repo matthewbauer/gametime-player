@@ -85,20 +85,42 @@ canvas {
   align-items: center;
   justify-content: center;
   text-align: center;
-  border: 2px dashed #333;
-  border-radius: 16px;
+  position: relative;
   color: #888;
-  transition: border-color .15s, color .15s;
+  transition: color .15s;
 }
 
 .hover .dropzone {
-  border-color: #888;
   color: #ddd;
+}
+
+/* The dashed outline is SVG because CSS dashes can't be made longer. The
+   stroke is centred on the rect's edge, so the 2px inset puts its outside
+   edge on the drop zone's, with a 16px outer radius. */
+.outline {
+  position: absolute;
+  inset: 2px;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.outline rect {
+  fill: none;
+  stroke: #444;
+  stroke-width: 4;
+  stroke-dasharray: 32 18;
+  transition: stroke .15s;
+}
+
+.hover .outline rect {
+  stroke: #888;
 }
 
 .formats {
   font-size: .8em;
-  color: #555;
+  color: #888;
 }
 
 .formats a {
@@ -129,7 +151,7 @@ canvas {
   padding: 0;
   border-radius: 50%;
   border-color: #333;
-  color: #666;
+  color: #888;
   font-size: .9em;
   line-height: 1;
 }
@@ -194,7 +216,7 @@ canvas {
 .subtitle {
   margin: .2em 0 1.6em;
   font-size: .8em;
-  color: #777;
+  color: #888;
 }
 
 /* The one filled button. */
@@ -257,7 +279,7 @@ canvas {
 
 .text.small {
   font-size: .8em;
-  color: #666;
+  color: #888;
 }
 
 .group {
