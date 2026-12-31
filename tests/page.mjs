@@ -546,6 +546,8 @@ tests.push({
       let blob
       URL.createObjectURL = (b) => { blob = b; return createObjectURL.call(URL, b) }
       HTMLAnchorElement.prototype.click = function () { downloads.push({ name: this.download, blob }) }
+      let persisted = 0
+      navigator.storage.persist = async () => { persisted++; return true }
       const choose = async (data, name) => {
         const files = new DataTransfer()
         files.items.add(new File([data], name))
@@ -554,7 +556,7 @@ tests.push({
       }
       drop(await fixture('counter.gb'), 'My Game (USA).gb'); await sleep(2000)
       $('menu-button').click(); await sleep(400)
-      const checks = {}
+      const checks = { 'asks the browser to keep the saves': persisted === 1 }
       $('save').click()
       checks['download save offers both kinds'] = vis('confirm') && vis('confirm-other') && downloads.length === 0
       $('confirm-yes').click()

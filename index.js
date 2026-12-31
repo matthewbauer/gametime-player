@@ -142,10 +142,20 @@ function sameBattery (a, b) {
   return true
 }
 
+// Browsers may delete a site's data when space runs low, unless it asks them
+// not to. Firefox asks the player, so wait until there's something to lose.
+let askedToKeep = false
+function keepSaves () {
+  if (askedToKeep || !navigator.storage?.persist) return
+  askedToKeep = true
+  navigator.storage.persisted().then((kept) => kept || navigator.storage.persist()).catch(console.error)
+}
+
 function writeBattery () {
   const battery = game.player.readBattery()
   if (!Object.keys(battery).length || sameBattery(battery, game.battery)) return
   game.battery = battery
+  keepSaves()
   return localForage.setItem(batteryKey(game.md5), { core: game.name, ...battery })
 }
 
@@ -803,6 +813,7 @@ function openMenu (navigating) {
   // The snapshot written just above may be the game's first save, so check
   // once it's stored.
   const { md5 } = game
+  keepSaves()
   save(true).then(() => hasSave(md5)).then(function (has) {
     if (has && game && game.md5 === md5) show($('delete-save'))
   }, console.error)
