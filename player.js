@@ -128,9 +128,10 @@ export class Player {
     const { baseWidth, baseHeight } = this.core.avInfo.geometry
     for (const [axis, size] of [['x', baseWidth], ['y', baseHeight]]) {
       const [at, lowest, highest] = this.cursor[axis]
-      const low = view.getInt16(lowest, true)
-      const high = view.getInt16(highest, true)
-      if (low >= high) return // the game hasn't set its cursor up yet
+      let low = view.getInt16(lowest, true)
+      let high = view.getInt16(highest, true)
+      // Mario Paint has none on its title screen.
+      if (low >= high) [low, high] = [-1, size]
       // The game ignores a movement that would pass a limit, so stay inside.
       const position = Math.round((this.pointer[axis] + 1) / 2 * (size - 1))
       view.setInt16(at, Math.max(low + 1, Math.min(high - 1, position)), true)

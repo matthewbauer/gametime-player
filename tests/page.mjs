@@ -1304,8 +1304,8 @@ tests.push({
     captured.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', clientX: at[0], clientY: at[1], movementX: 100, movementY: -50, bubbles: true }))
     screen()
     Player.prototype.pointerState = pointerState
-    const scale = document.querySelector('canvas').width / (pic.right - pic.left)
-    log['captured movement reaches the game'] = (Math.abs(moved[0] - 100 * scale) <= 1 && Math.abs(moved[1] + 50 * scale) <= 1) || String(moved)
+    const [perX, perY] = [256 / (pic.right - pic.left), document.querySelector('canvas').height / (pic.bottom - pic.top)]
+    log['captured movement reaches the game'] = (Math.abs(moved[0] - 100 * perX) <= 1 && Math.abs(moved[1] + 50 * perY) <= 1) || String(moved)
 
     setCaptured(null) // what the browser does on Esc
     key('keydown', 'Escape', 27) // some browsers send this as well
@@ -1420,10 +1420,22 @@ for (const [device, touch] of [['landscape phone', true], ['portrait phone', { w
       touch('pointerdown', 2, ...at(0.25, 0.75)); await frames(6)
       log['the cursor goes to the finger'] = near(cursor(), 64, 167)
       log['with the button still held'] = leftHeld && mouseButtons[2] === 1
-      touch('pointerup', 2, ...at(0.25, 0.75))
+      const went = [0, 0]
+      Player.prototype.pointerState = function (device, index, id) {
+        const value = pointerState.call(this, device, index, id)
+        if (device === 2 && id < 2) went[id] += value
+        return (mouseButtons[id] = value)
+      }
+      touch('pointermove', 2, ...at(0.75, 0.25)); await frames(6)
+      log['dragging moves it as far as the finger'] = near(went, 128, -112)
+      touch('pointerup', 2, ...at(0.75, 0.25))
       touch('pointerdown', 2, ...at(0.999, 0.001))
       log["but not past the game's limits"] = near(cursor(), 255, 9)
       touch('pointerup', 2, ...at(0.999, 0.001))
+      player.core.memory(2).fill(0, 0x04D4, 0x04DC)
+      touch('pointerdown', 2, ...at(0.5, 0.25))
+      log['and anywhere if it has none, as on the title screen'] = near(cursor(), 128, 56)
+      touch('pointerup', 2, ...at(0.5, 0.25))
       touch('pointerup', 1, ...centre(left))
       touch('pointerdown', 1, ...centre(right)); await frames(6)
       log['the right button is the right button'] = mouseButtons[2] === 0 && mouseButtons[3] === 1

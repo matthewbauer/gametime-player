@@ -795,16 +795,20 @@ document.addEventListener('pointerlockchange', function () {
   }
 })
 
-// Where x, y is on the game picture, from -1 to 1 across and down.
+// Where x, y is on the game picture, from -1 to 1 across and down, and how many
+// of the game's pixels there are to one of the page's each way.
 function pictureAt (x, y) {
   const { canvas } = game
   const box = canvas.getBoundingClientRect()
   const scale = Math.min(box.width / canvas.width, box.height / canvas.height)
   const width = canvas.width * scale
   const height = canvas.height * scale
+  // How many of the game's own pixels that is across. The canvas can be wider,
+  // as it has square pixels and a SNES doesn't.
+  const across = game.player.core.avInfo.geometry.baseWidth || canvas.width
   const px = (x - box.left - (box.width - width) / 2) / width * 2 - 1
   const py = (y - box.top - (box.height - height) / 2) / height * 2 - 1
-  return { x: px, y: py, inside: Math.abs(px) <= 1 && Math.abs(py) <= 1, gamePixel: canvas.width / width }
+  return { x: px, y: py, inside: Math.abs(px) <= 1 && Math.abs(py) <= 1, perX: across / width, perY: canvas.height / height }
 }
 
 function onGamePointer (event) {
@@ -831,11 +835,11 @@ function onGamePointer (event) {
   if (event.type === 'pointerdown' && event.pointerType !== 'mouse') player.placeCursor()
   if (mouseCaptured() && event.pointerType === 'mouse') {
     // The position stays put while captured; only the movement is reported.
-    player.mouse.dx += event.movementX * at.gamePixel
-    player.mouse.dy += event.movementY * at.gamePixel
+    player.mouse.dx += event.movementX * at.perX
+    player.mouse.dy += event.movementY * at.perY
   } else if (lastPointer) {
-    player.mouse.dx += (event.clientX - lastPointer.x) * at.gamePixel
-    player.mouse.dy += (event.clientY - lastPointer.y) * at.gamePixel
+    player.mouse.dx += (event.clientX - lastPointer.x) * at.perX
+    player.mouse.dy += (event.clientY - lastPointer.y) * at.perY
   }
   lastPointer = { x: event.clientX, y: event.clientY }
   if (event.type === 'pointerup' || event.type === 'pointercancel') {
