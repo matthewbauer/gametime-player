@@ -674,6 +674,23 @@ for (const core of [75, 60, 50]) {
 }
 
 tests.push({
+  name: 'the first visit is saved for offline',
+  async run () {
+    await ready()
+    drop(await fixture('test.sfc'), 'test.sfc')
+    const log = { 'the game starts': await started() }
+    const cache = await caches.open('gametime-player')
+    for (const file of ['./', 'index.js', 'index.css', 'player.js', 'retro.js', 'utils.js', 'settings.json', 'about.html', 'vendor/jszip.js', 'vendor/localforage.js', 'vendor/spark-md5.js', 'vendor/cores/snes9x.js', 'vendor/cores/snes9x.wasm']) {
+      const saved = async () => (await cache.match(new URL(file, location.href)))?.ok
+      for (let i = 0; i < 50 && !await saved(); i++) await sleep(100)
+      log[file] = await saved() === true
+    }
+    log['and nothing it did not use'] = !(await cache.keys()).some(({ url }) => /mgba|gambatte/.test(url))
+    return log
+  }
+})
+
+tests.push({
   name: 'a core that fails to download',
   async run () {
     await ready()

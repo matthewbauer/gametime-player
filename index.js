@@ -563,8 +563,22 @@ if (loadFromHash()) {
   show(draghint)
 }
 
+// worker.js keeps a copy of what the page loads, to work offline. On the first
+// visit it starts too late to see most of that, so save it from here: whatever
+// has loaded so far, and whatever was on its way.
 if (navigator.serviceWorker) {
-  navigator.serviceWorker.register('worker.js')
+  const firstVisit = !navigator.serviceWorker.controller
+  navigator.serviceWorker.register('worker.js').catch(console.error)
+  if (firstVisit) {
+    const keep = async function (url) {
+      const cache = await caches.open('gametime-player')
+      if (!await cache.match(url)) await cache.add(url)
+    }
+    const keepAll = (urls) => navigator.serviceWorker.ready.then(() => urls.forEach((url) => keep(url).catch(console.warn)))
+    keepAll([location.pathname, 'about.html'])
+    new PerformanceObserver((list) => keepAll(list.getEntries().map((entry) => entry.name).filter((url) => url.startsWith('http'))))
+      .observe({ type: 'resource', buffered: true })
+  }
 }
 
 // Opening a game from the desktop when the site is installed as an app (the
