@@ -34,8 +34,18 @@ settings.overlays.fakesnes = settings.overlays.snes9x
 // The web server.
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json' }
 const strayRequests = []
+// How a test makes the network go bad: POST /network/<state>.
+//   silent   requests get no answer
+//   stalls   they get half of one
+//   trickles they get it all, slowly
+let network = 'fine'
 const server = http.createServer(function (request, response) {
   const url = decodeURIComponent(new URL(request.url, 'http://x').pathname)
+  if (url.startsWith('/network/')) {
+    if (request.method === 'POST') network = url.slice('/network/'.length)
+    return response.end()
+  }
+  if (network === 'silent') return
   let file = null
   if (url === PREFIX + 'settings.json') {
     response.writeHead(200, { 'content-type': 'application/json' })
@@ -55,6 +65,14 @@ const server = http.createServer(function (request, response) {
     return response.end()
   }
   response.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' })
+  if (network === 'stalls' || network === 'trickles') {
+    const data = fs.readFileSync(file)
+    const half = Math.ceil(data.length / 2)
+    response.write(data.subarray(0, half))
+    // Longer than worker.js waits in all, but never silent for that long.
+    if (network === 'trickles') setTimeout(() => { response.write(data.subarray(half, half + 1)); setTimeout(() => response.end(data.subarray(half + 1)), 1200) }, 1200)
+    return
+  }
   fs.createReadStream(file).pipe(response)
 })
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -164,6 +182,7 @@ async function runTest (test) {
   } catch (e) {
     return { checks: { 'ran without throwing': e.message }, errors }
   } finally {
+    network = 'fine'
     listeners.delete(onMessage)
     await send('Target.disposeBrowserContext', { browserContextId }).catch(() => {})
   }

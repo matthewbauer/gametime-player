@@ -690,6 +690,55 @@ tests.push({
   }
 })
 
+for (const network of ['silent', 'stalls']) {
+  tests.push({
+    name: `a network that ${network === 'silent' ? 'never answers' : 'stalls halfway'}`,
+    args: { network },
+    steps: [
+      async function ({ network }) {
+        await ready()
+        const rom = await fixture('test.sfc')
+        drop(rom, 'test.sfc')
+        const checks = { 'the game starts': await started() }
+        const cache = await caches.open('gametime-player')
+        for (let i = 0; i < 50 && !await cache.match('vendor/cores/snes9x.wasm'); i++) await sleep(100)
+        await sleep(500)
+        await fetch('/network/' + network, { method: 'POST' })
+        return { checks, next: [...rom] }
+      },
+      async function (rom) {
+        await ready()
+        const checks = {}
+        // About two seconds for the page; the rest doesn't wait again.
+        const took = Math.round(performance.now())
+        checks['the page comes from the copy, without long waits'] = vis('draghint') && took < 6000 || took + ' ms'
+        drop(new Uint8Array(rom), 'test.sfc')
+        checks['and the game plays'] = await started() && document.querySelectorAll('canvas').length === 1
+        return { checks }
+      }
+    ]
+  })
+}
+
+tests.push({
+  name: 'a slow network still brings updates',
+  async run () {
+    await ready()
+    const cache = await caches.open('gametime-player')
+    for (let i = 0; i < 50 && !await cache.match('utils.js'); i++) await sleep(100)
+    await sleep(500)
+    await cache.put('utils.js', new Response('old'))
+    await fetch('/network/trickles', { method: 'POST' })
+    const start = performance.now()
+    const text = await fetch('utils.js').then((response) => response.text())
+    const took = performance.now() - start
+    await fetch('/network/fine', { method: 'POST' })
+    await sleep(300)
+    const saved = await cache.match('utils.js').then((response) => response.text())
+    return { 'waits while it keeps coming': text.includes('export') && took > 2000, 'and saves it': saved === text }
+  }
+})
+
 tests.push({
   name: 'a core that fails to download',
   async run () {
