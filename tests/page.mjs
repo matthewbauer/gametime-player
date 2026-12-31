@@ -975,6 +975,87 @@ tests.push({
   }
 })
 
+for (const [device, touch] of [['landscape phone', true], ['portrait phone', { width: 390, height: 844 }], ['landscape tablet', { width: 1180, height: 820 }]]) {
+  tests.push({
+    name: `mouse buttons for touch (snes9x, ${device})`,
+    touch,
+    async run () {
+      await ready()
+      const { Player } = await import('./player.js')
+      const { pointerState, placeCursor } = Player.prototype
+      let player
+      Player.prototype.placeCursor = function () { player = this; placeCursor.call(this) }
+      const mouseButtons = {}
+      Player.prototype.pointerState = function (device, index, id) { return (mouseButtons[id] = pointerState.call(this, device, index, id)) }
+      drop(await fixture('mouse.sfc'), 'game.sfc')
+      const log = { 'the game starts': await started() }
+      const shown = [...$('overlay').children].filter((el) => el.checkVisibility())
+      const buttons = shown.filter((el) => el.classList.contains('mouse-button'))
+      const [left, right] = buttons
+      const pic = picture()
+      const bodies = shown.filter((el) => el.classList.contains('mouse-body'))
+      log['two mouse buttons on the mouse and the menu icon, nothing else'] = buttons.length === 2 && shown.length === 3 + bodies.length && left.textContent === 'L' &&
+        buttons.every((el) => bodies.some((body) => { const a = el.getBoundingClientRect(); const b = body.getBoundingClientRect(); return a.left > b.left && a.right < b.right && a.top > b.top && a.bottom < b.bottom }))
+      log['the buttons are the same size'] = Math.abs(left.offsetWidth - right.offsetWidth) <= 1 && left.offsetHeight === right.offsetHeight
+      log['clear of the picture, the icon and each other'] = !overlaps(left.getBoundingClientRect(), right.getBoundingClientRect()) &&
+        shown.every((el) => !overlaps(el.getBoundingClientRect(), pic)) &&
+        bodies.every((el) => !overlaps(el.getBoundingClientRect(), shown.find((other) => other.classList.contains('pad-menu')).getBoundingClientRect()))
+      log['on the screen'] = shown.every((el) => { const box = el.getBoundingClientRect(); return box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight })
+
+      touch('pointerdown', 1, ...centre(left)); await frames(6)
+      const leftHeld = mouseButtons[2] === 1 && mouseButtons[3] === 0
+      await sleep(100)
+      log['a held button sinks'] = left.getBoundingClientRect().top - right.getBoundingClientRect().top === 7
+      // The other hand drags on the picture meanwhile.
+      const cursor = () => { const view = new DataView(player.core.memory(2).slice().buffer); return [view.getInt16(0x04DC, true), view.getInt16(0x04DE, true)] }
+      const at = (x, y) => [pic.left + (pic.right - pic.left) * x, pic.top + (pic.bottom - pic.top) * y]
+      const near = ([x, y], wantX, wantY) => (Math.abs(x - wantX) <= 1 && Math.abs(y - wantY) <= 1) || `${x}, ${y}`
+      touch('pointerdown', 2, ...at(0.25, 0.75)); await frames(6)
+      log['the cursor goes to the finger'] = near(cursor(), 64, 167)
+      log['with the button still held'] = leftHeld && mouseButtons[2] === 1
+      touch('pointerup', 2, ...at(0.25, 0.75))
+      touch('pointerdown', 2, ...at(0.999, 0.001))
+      log["but not past the game's limits"] = near(cursor(), 255, 9)
+      touch('pointerup', 2, ...at(0.999, 0.001))
+      touch('pointerup', 1, ...centre(left))
+      touch('pointerdown', 1, ...centre(right)); await frames(6)
+      log['the right button is the right button'] = mouseButtons[2] === 0 && mouseButtons[3] === 1
+      touch('pointerup', 1, ...centre(right))
+      return log
+    }
+  })
+}
+
+tests.push({
+  name: 'sound starts again (fake core)',
+  async run () {
+    await ready()
+    // An audio context like iOS's, which a call or a locked phone interrupts.
+    let state = 'suspended'
+    let resumed = 0
+    let context
+    const { resume } = AudioContext.prototype
+    Object.defineProperty(AudioContext.prototype, 'state', { get: () => state })
+    AudioContext.prototype.resume = function () { context = this; resumed++; return resume.call(this) }
+    globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
+    drop(new Uint8Array([1, 2, 3]), 'game.fake'); await sleep(1000)
+    const log = { 'tries when the game starts': resumed === 1 && Boolean(context) }
+    const wakes = (act) => { const before = resumed; act(); return resumed > before }
+    for (const paused of ['suspended', 'interrupted']) {
+      state = paused
+      log[`${paused}: at the end of a touch`] = wakes(() => window.dispatchEvent(new Event('touchend')))
+      log[`${paused}: when the page is back`] = wakes(() => document.dispatchEvent(new Event('visibilitychange')))
+    }
+    state = 'running'
+    log['not when it is already playing'] = !wakes(() => window.dispatchEvent(new Event('touchend')))
+    state = 'interrupted'
+    key('keydown', 'Escape', 27); await sleep(100)
+    log['nor while paused'] = !wakes(() => window.dispatchEvent(new Event('touchend')))
+    log['resume starts it'] = wakes(() => $('resume').click())
+    return log
+  }
+})
+
 for (const [orientation, touch] of [['landscape', true], ['portrait', { width: 390, height: 844 }]]) {
   tests.push({
     name: `touch overlay layout (snes9x, ${orientation} phone)`,

@@ -71,7 +71,11 @@ export function snes () {
 export function snesMouse () {
   const rom = snes()
   ascii(rom, 'MARIOPAINT           ', 0x7FC0)
+  // Mario Paint's cursor limits: x from -16 to 272, y from 8 to 216.
+  const setUp = [[0x04D4, 0xF0], [0x04D5, 0xFF], [0x04D6, 0x10], [0x04D7, 0x01], [0x04D8, 0x08], [0x04D9, 0], [0x04DA, 0xD8], [0x04DB, 0]]
+    .flatMap(([at, value]) => [0xA9, value, 0x8D, at & 0xFF, at >> 8]) // lda #value; sta at
   rom.set([
+    ...setUp,
     0xA9, 0x01, 0x8D, 0x00, 0x42, // lda #1; sta $4200 (read controllers every frame)
     0xA9, 0x0F, 0x8D, 0x00, 0x21, // lda #15; sta $2100 (screen on)
     0xAD, 0x12, 0x42, 0x10, 0xFB, // lda $4212; bpl -5 (wait for vblank)

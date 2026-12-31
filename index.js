@@ -100,7 +100,7 @@ function stopGame () {
   overlay.textContent = ''
   overlayButtons = []
   releaseKeys()
-  document.body.classList.remove('overlay-menu', 'portrait-overlay')
+  document.body.classList.remove('overlay-menu', 'portrait-overlay', 'mouse-overlay')
 }
 
 // Each game's saves are keyed by the ROM's MD5:
@@ -233,8 +233,9 @@ async function play (rom, extension, title) {
     // MAME finds out which game it is from the file's name, so keep it.
     player = new Player(canvas, new Core(module, settings.options?.[name]), rom, extension, title)
     // Before loading a snapshot, so the game never sees a gamepad there.
-    for (const { port, device, games } of settings.controllers?.[name] || []) {
-      if (games.some((title) => title.toLowerCase() === headerTitle?.toLowerCase())) player.plugIn(port, device)
+    for (const { port, device, games, cursors } of settings.controllers?.[name] || []) {
+      const match = games.find((title) => title.toLowerCase() === headerTitle?.toLowerCase())
+      if (match) player.plugIn(port, device, cursors?.[match])
     }
     // In-game saves are raw cartridge memory, the same for any emulator of
     // the system, so they load whatever core wrote them (if the size matches).
@@ -263,7 +264,7 @@ async function play (rom, extension, title) {
     snapshotAt: Date.now(),
     keys: setControls(name, extension)
   }
-  if (layouts) createOverlay(layouts, overlayPath.replace(/[^/]*$/, ''))
+  if (layouts) createOverlay(player.hasMouse ? mouseLayouts(layouts) : layouts, overlayPath.replace(/[^/]*$/, ''))
   hide(loading)
   show(overlay)
   show(menuButton)
@@ -495,13 +496,20 @@ function releaseKeys () {
 
 window.addEventListener('blur', releaseKeys)
 
-// Browsers keep audio off until the page gets a click or key press, and
-// dropping a file doesn't count.
-for (const type of ['keydown', 'pointerdown', 'touchend']) {
-  window.addEventListener(type, function () {
-    if (game && game.player.running && game.player.audio.state === 'suspended') game.player.audio.resume().catch(() => {})
-  })
+// Dropping a file doesn't count as a click, so audio may still be off when the
+// game starts (see wakeAudio). Which of these count as one varies: on iOS the
+// start of a touch doesn't, only its end.
+function wakeAudio () {
+  if (game) game.player.wakeAudio()
 }
+
+for (const type of ['keydown', 'pointerdown', 'pointerup', 'touchend', 'click', 'focus', 'pageshow']) {
+  window.addEventListener(type, wakeAudio)
+}
+
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'visible') wakeAudio()
+})
 
 // The overlay has a landscape and (usually) a portrait layout; CSS shows the
 // one that fits the screen.
@@ -521,8 +529,34 @@ function createOverlay (layouts, prefix) {
   }
 }
 
+// Touch controls for games played with a mouse: a SNES mouse, with buttons big
+// enough to hold without looking, in place of the gamepad. They press A and B,
+// which the player turns into mouse buttons. Upright there's room for the whole
+// mouse; sideways it's a button on each side. The menu icon stays where it was.
+const MOUSE_BUTTONS = {
+  landscape: [
+    { art: 'mouse-body', x: 0.09, y: 0.685, width: 0.172, height: 0.6 },
+    { art: 'mouse-body', x: 0.91, y: 0.685, width: 0.172, height: 0.6 },
+    { ids: [1], label: 'L', x: 0.09, y: 0.675, width: 0.148, height: 0.53 },
+    { ids: [0], label: 'R', x: 0.91, y: 0.675, width: 0.148, height: 0.53 }
+  ],
+  portrait: [
+    { art: 'mouse-body', x: 0.5, y: 0.7925, width: 0.96, height: 0.385 },
+    { ids: [1], label: 'L', x: 0.265, y: 0.77, width: 0.45, height: 0.3 },
+    { ids: [0], label: 'R', x: 0.735, y: 0.77, width: 0.45, height: 0.3 }
+  ]
+}
+
+function mouseLayouts (layouts) {
+  document.body.classList.add('mouse-overlay')
+  return Object.fromEntries(Object.entries(MOUSE_BUTTONS).map(([orientation, buttons]) => [
+    orientation,
+    [...(layouts[orientation] || []).filter((button) => button.menu), ...buttons.map((button) => ({ ...button, rangeMod: 1.1 }))]
+  ]))
+}
+
 function createOverlayElement (button, prefix) {
-  if (!button.src && !button.ids) return
+  if (!button.src && !button.ids && !button.art) return
   const el = document.createElement(button.src ? 'img' : 'div')
   if (button.src) {
     el.setAttribute('src', prefix + button.src)
@@ -545,6 +579,13 @@ function createOverlayElement (button, prefix) {
   el.style.height = 100 * button.height + '%'
   if (button.circle && !button.src) el.style['border-radius'] = '100%'
   el.classList.add(button.ids ? 'pad-button' : 'pad-art')
+  if (button.label) {
+    el.classList.add('mouse-button')
+    el.textContent = button.label
+  }
+  if (button.art) {
+    el.classList.add(button.art)
+  }
   if (button.ids) el.dataset.ids = button.ids.join(' ')
   return el
 }
@@ -668,6 +709,7 @@ function onGamePointer (event) {
   player.pointer.x = Math.max(-1, Math.min(1, at.x))
   player.pointer.y = Math.max(-1, Math.min(1, at.y))
   player.pointer.outside = !at.inside
+  if (event.type === 'pointerdown' && event.pointerType !== 'mouse') player.placeCursor()
   if (mouseCaptured() && event.pointerType === 'mouse') {
     // The position stays put while captured; only the movement is reported.
     player.mouse.dx += event.movementX * at.gamePixel

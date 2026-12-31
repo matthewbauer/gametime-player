@@ -4,7 +4,7 @@
 // Started as a port of matthewbauer/x-retro (player.coffee).
 
 import {
-  HW_FRAME, DEVICE_JOYPAD, JOYPAD_A, JOYPAD_B, JOYPAD_DOWN, JOYPAD_LEFT, JOYPAD_RIGHT, JOYPAD_START, JOYPAD_UP, MEMORY_RTC, MEMORY_SAVE_RAM,
+  HW_FRAME, DEVICE_JOYPAD, JOYPAD_A, JOYPAD_B, JOYPAD_DOWN, JOYPAD_LEFT, JOYPAD_RIGHT, JOYPAD_START, JOYPAD_UP, MEMORY_RTC, MEMORY_SAVE_RAM, MEMORY_SYSTEM_RAM,
   PIXEL_FORMAT_RGB565, PIXEL_FORMAT_XRGB8888,
   DEVICE_ANALOG, DEVICE_MOUSE, MOUSE_X, MOUSE_Y, MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE, MOUSE_WHEELUP, MOUSE_WHEELDOWN,
   DEVICE_LIGHTGUN, LIGHTGUN_TRIGGER, LIGHTGUN_AUX_A, LIGHTGUN_AUX_B, LIGHTGUN_START,
@@ -106,10 +106,34 @@ export class Player {
   // gamepad. `device` is a libretro device, or a core's own variant of one (the
   // kind of device is its low byte). With a mouse, A and B work as its left and
   // right buttons, so a phone can hold a button while a finger on the picture
-  // moves the mouse.
-  plugIn (port, device) {
+  // moves the mouse. `cursor` says where the game keeps its mouse cursor, if
+  // known (see placeCursor).
+  plugIn (port, device, cursor) {
+    this.cursor = cursor
     if ((device & 0xFF) === DEVICE_MOUSE) this.hasMouse = true
     this.core.setControllerPortDevice(port, device)
+  }
+
+  // Puts the game's own mouse cursor where the finger is. A mouse only says how
+  // far it moved, so without this a finger drags the cursor along from wherever
+  // it was. The game keeps each of x and y in memory as 16-bit numbers, in
+  // pixels, along with the lowest and highest it allows: `cursor` is
+  // { x: [address, lowest's address, highest's address], y: the same }.
+  placeCursor () {
+    if (!this.cursor) return
+    const memory = this.core.memory(MEMORY_SYSTEM_RAM)
+    if (!memory.length) return
+    const view = new DataView(memory.buffer, memory.byteOffset, memory.length)
+    const { baseWidth, baseHeight } = this.core.avInfo.geometry
+    for (const [axis, size] of [['x', baseWidth], ['y', baseHeight]]) {
+      const [at, lowest, highest] = this.cursor[axis]
+      const low = view.getInt16(lowest, true)
+      const high = view.getInt16(highest, true)
+      if (low >= high) return // the game hasn't set its cursor up yet
+      // The game ignores a movement that would pass a limit, so stay inside.
+      const position = Math.round((this.pointer[axis] + 1) / 2 * (size - 1))
+      view.setInt16(at, Math.max(low + 1, Math.min(high - 1, position)), true)
+    }
   }
 
   // A core drawing with WebGL draws at the size it reports.
@@ -387,10 +411,17 @@ export class Player {
   start () {
     if (this.running) return
     this.running = true
-    this.audio.resume().catch(() => {})
+    this.wakeAudio()
     this.then = null
     this.owed = 0
     this.requestID = requestAnimationFrame(this.frame)
+  }
+
+  // Browsers keep audio off until the page gets a click or key press, and iOS
+  // stops it ("interrupted", not "suspended") for calls, locking the phone or
+  // switching apps, and doesn't always start it again.
+  wakeAudio () {
+    if (this.running && this.audio.state !== 'running') this.audio.resume().catch(() => {})
   }
 
   stop () {

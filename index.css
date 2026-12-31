@@ -423,6 +423,51 @@ canvas {
   background: radial-gradient(closest-side, rgba(255, 255, 255, .5), transparent);
 }
 
+/* A SNES mouse, for games played with one: light grey plastic with chunky
+   purple buttons that sink when pressed. */
+.overlay > .mouse-body {
+  opacity: 1;
+  border-radius: 30px;
+  background: linear-gradient(#dcdce0, #b9b9c1);
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, .8),
+    inset 0 -5px 4px rgba(0, 0, 0, .18);
+}
+
+/* On its own so it doesn't outrank hiding the other orientation's buttons. */
+.overlay > .mouse-button {
+  display: flex;
+}
+
+.overlay > div.mouse-button {
+  --depth: 9px;
+  align-items: flex-end;
+  justify-content: center;
+  box-sizing: border-box;
+  padding-bottom: 14px;
+  opacity: 1;
+  border-radius: 20px;
+  background: linear-gradient(#7d6fc0, #6152a6);
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, .4),
+    0 var(--depth) 0 #3f3478,
+    0 calc(var(--depth) + 2px) 5px 1px rgba(0, 0, 0, .45);
+  /* Engraved: darker than the plastic, with a lit lower edge. */
+  color: #463a85;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .3);
+  font-weight: bold;
+  font-size: 1.1em;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: translate .05s, box-shadow .05s;
+}
+
+.overlay > div.mouse-button.pressed {
+  --depth: 2px;
+  translate: -50% calc(-50% + 7px);
+  background: linear-gradient(#6a5cb0, #584a9b);
+}
+
 /* The overlay's menu icon: solid and ringed so it stands out. */
 .overlay > .pad-menu {
   z-index: 2;
@@ -449,11 +494,27 @@ canvas {
     height: 49%;
     background: transparent;
   }
+
+  /* The outer top corners follow the mouse's. */
+  .overlay > div.mouse-button[data-ids="1"] {
+    border-top-right-radius: 8px;
+  }
+
+  .overlay > div.mouse-button[data-ids="0"] {
+    border-top-left-radius: 8px;
+  }
 }
 
 @media (orientation: landscape) {
   .overlay > .portrait {
     display: none;
+  }
+
+  /* Keep the picture clear of the mouse buttons; its edges need touching. */
+  .mouse-overlay canvas {
+    left: 18%;
+    width: 64%;
+    background: transparent;
   }
 }
 

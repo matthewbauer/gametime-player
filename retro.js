@@ -55,6 +55,7 @@ const HW_CONTEXT_OPENGLES_VERSION = 5
 
 export const MEMORY_SAVE_RAM = 0
 export const MEMORY_RTC = 1
+export const MEMORY_SYSTEM_RAM = 2
 
 const ENV = {
   SET_ROTATION: 1,

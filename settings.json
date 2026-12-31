@@ -69,7 +69,13 @@
         "games": [
           "MARIOPAINT",
           "Mario&Wario"
-        ]
+        ],
+        "cursors": {
+          "MARIOPAINT": {
+            "x": [1244, 1236, 1238],
+            "y": [1246, 1240, 1242]
+          }
+        }
       },
       {
         "port": 1,
