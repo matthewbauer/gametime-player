@@ -13,6 +13,7 @@
     "gen": "genesis_plus_gx",
     "smd": "genesis_plus_gx",
     "md": "genesis_plus_gx",
+    "pco": "genesis_plus_gx",
     "32x": "picodrive",
     "mgw": "gw",
     "vec": "vecx",
@@ -59,6 +60,34 @@
       "mame2003-plus_skip_disclaimer": "enabled",
       "mame2003-plus_skip_warnings": "enabled"
     }
+  },
+  "controllers": {
+    "snes9x": [
+      {
+        "port": 0,
+        "device": 2,
+        "games": [
+          "MARIOPAINT",
+          "Mario&Wario"
+        ]
+      },
+      {
+        "port": 1,
+        "device": 260,
+        "games": [
+          "SUPER SCOPE 6",
+          "NINTENDO SCOPE 6",
+          "BATTLE CLASH",
+          "SPACE BAZOOKA",
+          "METAL COMBAT",
+          "BAZOOKA BLITZKRIEG",
+          "SFC DESTRUCTIVE",
+          "X ZONE",
+          "YOSHI'S SAFARI",
+          "ヨッシーノロードハンティング"
+        ]
+      }
+    ]
   },
   "overlays": {
     "gambatte": "./overlays/gamepads/gameboy/gameboy.cfg",
@@ -113,6 +142,24 @@
           [
             "Pause",
             "Enter"
+          ]
+        ],
+        "pco": [
+          [
+            "Pen",
+            "point and click"
+          ],
+          [
+            "Red button",
+            "right-click"
+          ],
+          [
+            "Turn pages",
+            "scroll wheel"
+          ],
+          [
+            "D-pad",
+            "arrow keys"
           ]
         ],
         "gg": [

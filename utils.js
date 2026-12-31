@@ -3,6 +3,80 @@ export function getExtension (filename) {
   return parts[parts.length - 1].toLowerCase()
 }
 
+// Text from a ROM header, or null if it's blank or not text. Japanese titles are
+// often in half-width katakana; NFKC makes it full-width.
+function headerText (bytes) {
+  const text = new TextDecoder('shift_jis').decode(bytes)
+    .replace(/\0/g, ' ').normalize('NFKC').replace(/\s+/g, ' ').trim()
+  return text && !/[\p{C}\uFFFD]/u.test(text) ? text : null
+}
+
+// The title in a SNES cartridge's header, or null if there isn't a readable
+// one. Where the header is depends on how the cartridge maps its memory, so
+// look in each place and take the most convincing.
+export function snesTitle (rom) {
+  // Copier devices put 512 bytes of their own first.
+  const data = rom.length % 1024 === 512 ? rom.subarray(512) : rom
+  const view = new DataView(data.buffer, data.byteOffset, data.length)
+  let best = null
+  let bestScore = 2
+  for (const [at, modes] of [[0x7FC0, [0, 2, 3]], [0xFFC0, [1, 10]], [0x40FFC0, [5]]]) {
+    if (at + 64 > data.length) continue
+    const mode = data[at + 0x15]
+    let score = 0
+    if ((mode & 0xE0) === 0x20 && modes.includes(mode & 0x0F)) score += 2
+    if ((view.getUint16(at + 0x1C, true) ^ view.getUint16(at + 0x1E, true)) === 0xFFFF) score += 4 // checksum and its complement
+    if (view.getUint16(at + 0x3C, true) >= 0x8000) score += 1 // the reset vector points into ROM
+    if (score <= bestScore) continue
+    const title = headerText(data.subarray(at, at + 21))
+    if (!title) continue
+    best = title
+    bestScore = score
+  }
+  return best
+}
+
+// The title in a Genesis, 32X or Pico cartridge's header: the overseas one, or
+// failing that the Japanese one.
+export function genesisTitle (rom) {
+  const isHeader = (data) => /^.?SEGA/.test(String.fromCharCode(...data.subarray(0x100, 0x105)))
+  let data = rom
+  if (!isHeader(data) && rom.length >= 512 + 16384) {
+    // .smd files have 512 bytes of the copier's own, then blocks of 16 KB with
+    // the odd bytes first and the even ones after. The header is in the first.
+    data = new Uint8Array(16384)
+    for (let i = 0; i < 8192; i++) {
+      data[2 * i + 1] = rom[512 + i]
+      data[2 * i] = rom[512 + 8192 + i]
+    }
+  }
+  if (!isHeader(data)) return null
+  return headerText(data.subarray(0x150, 0x180)) || headerText(data.subarray(0x120, 0x150))
+}
+
+// The title in an N64 cartridge's header. Dumps come in three byte orders,
+// which the first byte tells apart.
+export function n64Title (rom) {
+  const swap = { 0x80: 0, 0x37: 1, 0x40: 3 }[rom[0]]
+  if (swap === undefined || rom.length < 0x40) return null
+  return headerText(Uint8Array.from({ length: 20 }, (_, i) => rom[(0x20 + i) ^ swap]))
+}
+
+// The title in the ROM itself, for the cores whose systems have good ones.
+// (Game Boy and GBA have them too, but cut so short that the file name is better.)
+export function romTitle (core, rom) {
+  const read = { snes9x: snesTitle, genesis_plus_gx: genesisTitle, picodrive: genesisTitle, mupen64plus_next: n64Title }[core]
+  return read ? read(rom) : null
+}
+
+// Makes a title from a ROM or a file name nicer to read: underscores (and dots,
+// in names without spaces) become spaces.
+export function tidyTitle (title) {
+  let text = title.replace(/_/g, ' ').replace(/\s+/g, ' ').trim()
+  if (!text.includes(' ')) text = text.replace(/(?<!\d)\.|\.(?!\d)/g, ' ').trim()
+  return text || title
+}
+
 // RetroArch overlay .cfg files are plain `key = value` lines. Each file has
 // numbered layouts; we use the ones named "landscape" and "portrait".
 export function parseOverlay (text) {

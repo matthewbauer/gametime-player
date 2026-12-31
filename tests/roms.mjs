@@ -64,6 +64,63 @@ export function snes () {
   return rom
 }
 
+// Has Mario Paint's title, so the page plugs in a mouse. The screen's colour is
+// the low byte of what the console read from port 1, twice: black for a
+// gamepad, 0x0101 for a mouse, plus 0x4040 with its left button down and
+// 0x8080 with its right.
+export function snesMouse () {
+  const rom = snes()
+  ascii(rom, 'MARIOPAINT           ', 0x7FC0)
+  rom.set([
+    0xA9, 0x01, 0x8D, 0x00, 0x42, // lda #1; sta $4200 (read controllers every frame)
+    0xA9, 0x0F, 0x8D, 0x00, 0x21, // lda #15; sta $2100 (screen on)
+    0xAD, 0x12, 0x42, 0x10, 0xFB, // lda $4212; bpl -5 (wait for vblank)
+    0xAD, 0x12, 0x42, 0x4A, 0xB0, 0xFA, // lda $4212; lsr; bcs -6 (and the read)
+    0x9C, 0x21, 0x21, // stz $2121
+    0xAD, 0x18, 0x42, // lda $4218
+    0x8D, 0x22, 0x21, 0x8D, 0x22, 0x21, // sta $2122 twice
+    0x80, 0xE7 // bra to the vblank wait
+  ])
+  return rom
+}
+
+// Has Super Scope 6's title, so the page plugs in a Super Scope. The screen is
+// black until it fires, then green 8 with blue the shot's x (of 256) over 8.
+export function snesScope () {
+  const rom = snes()
+  ascii(rom, 'SUPER SCOPE 6        ', 0x7FC0)
+  rom.set([
+    0x64, 0x00, // stz $00
+    0xA9, 0x01, 0x8D, 0x00, 0x42, // lda #1; sta $4200 (read controllers every frame)
+    0xA9, 0x80, 0x8D, 0x01, 0x42, // lda #$80; sta $4201 (let the gun latch its position)
+    0xA9, 0x0F, 0x8D, 0x00, 0x21, // lda #15; sta $2100 (screen on)
+    0xAD, 0x12, 0x42, 0x10, 0xFB, // lda $4212; bpl -5 (wait for vblank)
+    0xAD, 0x12, 0x42, 0x4A, 0xB0, 0xFA, // lda $4212; lsr; bcs -6 (and the read)
+    0xAD, 0x3F, 0x21, 0xAD, 0x3C, 0x21, 0x85, 0x02, // lda $213F; lda $213C; sta $02 (x)
+    0xAD, 0x1B, 0x42, 0x10, 0x09, // lda $421B; bpl +9 (the fire button)
+    0xA5, 0x02, 0x4A, 0x29, 0x7C, 0x09, 0x01, 0x85, 0x00, // lda $02; lsr; and #$7C; ora #1; sta $00
+    0x9C, 0x21, 0x21, 0x9C, 0x22, 0x21, // stz $2121; stz $2122
+    0xA5, 0x00, 0x8D, 0x22, 0x21, // lda $00; sta $2122
+    0xAD, 0x12, 0x42, 0x30, 0xFB, // lda $4212; bmi -5 (once a frame)
+    0x80, 0xCD // bra to the vblank wait
+  ])
+  return rom
+}
+
+// Genesis Plus GX knows a Pico by its header.
+export function pico () {
+  const rom = genesis()
+  ascii(rom, 'SEGA PICO       ', 0x100)
+  return rom
+}
+
+// ...and a Menacer game by its title.
+export function menacer () {
+  const rom = genesis()
+  ascii(rom, 'MENACER 6-GAME CARTRIDGE', 0x150)
+  return rom
+}
+
 export function genesis () {
   const { rom, view } = bytes(0x10000)
   view.setUint32(0, 0x00FFFE00) // stack
@@ -193,7 +250,11 @@ export const all = {
   'test.gba': gba,
   'test.nes': nes,
   'test.sfc': snes,
+  'mouse.sfc': snesMouse,
+  'scope.sfc': snesScope,
   'test.md': genesis,
+  'test.pco': pico,
+  'menacer.md': menacer,
   'test.32x': genesis,
   'test.vec': vectrex,
   'test.pce': pce,

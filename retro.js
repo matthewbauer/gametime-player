@@ -10,6 +10,9 @@ export const PIXEL_FORMAT_XRGB8888 = 1
 export const PIXEL_FORMAT_RGB565 = 2
 
 export const DEVICE_JOYPAD = 1
+export const JOYPAD_B = 0
+export const JOYPAD_START = 3
+export const JOYPAD_A = 8
 export const JOYPAD_LEFT = 6
 export const JOYPAD_RIGHT = 7
 export const JOYPAD_UP = 4
@@ -23,6 +26,16 @@ export const MOUSE_RIGHT = 3
 export const MOUSE_WHEELUP = 4
 export const MOUSE_WHEELDOWN = 5
 export const MOUSE_MIDDLE = 6
+
+export const DEVICE_LIGHTGUN = 4
+export const LIGHTGUN_TRIGGER = 2
+export const LIGHTGUN_AUX_A = 3
+export const LIGHTGUN_AUX_B = 4
+export const LIGHTGUN_START = 6
+export const LIGHTGUN_SCREEN_X = 13
+export const LIGHTGUN_SCREEN_Y = 14
+export const LIGHTGUN_IS_OFFSCREEN = 15
+export const LIGHTGUN_RELOAD = 16 // a shot off the screen
 
 export const DEVICE_ANALOG = 5 // index 0 the left stick, 1 the right; id 0 x, 1 y
 
@@ -380,6 +393,12 @@ export class Core {
     this.avInfo = this.readAvInfo(av)
     m._free(av)
     return true
+  }
+
+  // Plugs something other than a gamepad into a controller port. Call after
+  // loadGame.
+  setControllerPortDevice (port, device) {
+    this.module._retro_set_controller_port_device(port, device)
   }
 
   run () {

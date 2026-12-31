@@ -412,6 +412,7 @@ const coreFixtures = {
   'test.nes': 'nestopia',
   'test.sfc': 'snes9x',
   'test.md': 'genesis_plus_gx',
+  'test.pco': 'genesis_plus_gx',
   'test.32x': 'picodrive',
   'test.vec': 'vecx',
   'test.pce': 'beetle_pce_fast',
@@ -699,6 +700,195 @@ tests.push({
     f = frame()
     log['a click beside the picture is not a press'] = f.pointer[2] === 0 && f.mouse[2] === 0
     mouse('pointerup', pic.left - 5, midY, 0)
+    clock.restore()
+    return log
+  }
+})
+
+tests.push({
+  name: 'light gun (fake core)',
+  async run () {
+    await ready()
+    const st = globalThis.__fake = { runs: 0, resets: 0, format: '1555', readsGun: true }
+    drop(new Uint8Array([1, 2, 3]), 'game.fake'); await sleep(1000)
+    const clock = fakeFrames(); await clock.settle()
+    const gun = () => {
+      clock.tick(1000 / 60)
+      const [x, y, offscreen, trigger, reload, second, third, start] = st.gun
+      return { x, y, offscreen, trigger, reload, buttons: [second, third, start].join('') }
+    }
+    const pic = picture()
+    const midY = (pic.top + pic.bottom) / 2
+    const quarter = pic.left + (pic.right - pic.left) / 4
+    const near = (a, b) => Math.abs(a - b) < 400
+    const log = {}
+
+    mouse('pointerdown', quarter, midY, 1)
+    let g = gun()
+    log['a click shoots there'] = near(g.x, -0x4000) && near(g.y, 0) && g.trigger === 1 && !g.offscreen && !g.reload
+    mouse('pointerup', quarter, midY, 0)
+    log['and lets go'] = gun().trigger === 0
+    touch('pointerdown', 7, quarter, midY)
+    g = gun()
+    log['so does a tap'] = near(g.x, -0x4000) && g.trigger === 1
+    touch('pointerup', 7, quarter, midY)
+
+    mouse('pointerdown', pic.left - 5, midY, 1)
+    g = gun()
+    log['a click beside the picture shoots off the screen'] = g.offscreen === 1 && g.trigger === 1 && g.reload === 1
+    mouse('pointerup', pic.left - 5, midY, 0)
+
+    mouse('pointerdown', quarter, midY, 2)
+    const menuEvent = new MouseEvent('contextmenu', { clientX: quarter, clientY: midY, bubbles: true, cancelable: true })
+    window.dispatchEvent(menuEvent)
+    g = gun()
+    log['a right click is the second button, not a shot or the menu'] = g.buttons === '100' && g.trigger === 0 && !menuOpen()
+    mouse('pointerup', quarter, midY, 0)
+    key('keydown', 'a', 65)
+    const a = gun().buttons
+    key('keyup', 'a', 65); key('keydown', 'b', 66)
+    const b = gun().buttons
+    key('keyup', 'b', 66); key('keydown', 'Enter', 13)
+    log['A, B and Start are the other buttons'] = [a, b, gun().buttons].join(' ') === '100 010 001'
+    key('keyup', 'Enter', 13)
+    clock.restore()
+    return log
+  }
+})
+
+tests.push({
+  name: 'Super Scope (snes9x)',
+  async run () {
+    await ready()
+    drop(await fixture('scope.sfc'), 'game.sfc')
+    const log = { 'the game starts': await started() }
+    const clock = fakeFrames(); await clock.settle()
+    const screen = () => {
+      for (let i = 0; i < 6; i++) clock.tick(1000 / 60)
+      const copy = document.createElement('canvas')
+      copy.width = copy.height = 1
+      const context = copy.getContext('2d')
+      context.drawImage(document.querySelector('canvas'), 0, 0, 1, 1)
+      return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
+    }
+    const pic = picture()
+    const midY = (pic.top + pic.bottom) / 2
+    // Shoots this far across and says where the game saw it, from 0 to 1.
+    const shoot = (across) => {
+      const x = pic.left + (pic.right - pic.left) * across
+      mouse('pointerdown', x, midY, 1)
+      screen()
+      mouse('pointerup', x, midY, 0)
+      const [, g, b] = screen()
+      return g > 40 ? b / 255 : 'no shot'
+    }
+    mouse('pointermove', pic.left + 10, pic.top + 10) // Snes9x draws a crosshair; keep it off the middle
+    log['no shot yet'] = screen().every((v) => v === 0) || String(screen())
+    for (const across of [0.25, 0.75]) {
+      const seen = shoot(across)
+      // The gun reads a little to the right, which games calibrate away.
+      log[`a shot ${across} of the way across lands there`] = Math.abs(seen - across) < 0.2 || String(seen)
+    }
+    clock.restore()
+    return log
+  }
+})
+
+// These cores plug the gun in by themselves. Nestopia asks about it in every
+// game, but that doesn't cost NES games the right-click menu.
+for (const [file, usesPointer] of [['menacer.md', true], ['test.nes', false], ['test.md', false], ['test.pco', true]]) {
+  tests.push({
+    name: `right click in ${file}`,
+    args: { file, usesPointer },
+    async run ({ file, usesPointer }) {
+      await ready()
+      drop(await fixture(file), file)
+      const log = { 'the game starts': await started() }
+      const pic = picture()
+      window.dispatchEvent(new MouseEvent('contextmenu', { clientX: (pic.left + pic.right) / 2, clientY: (pic.top + pic.bottom) / 2, bubbles: true, cancelable: true }))
+      log[usesPointer ? 'goes to the game' : 'opens the menu'] = menuOpen() === !usesPointer
+      return log
+    }
+  })
+}
+
+tests.push({
+  name: 'SNES mouse (snes9x)',
+  async run () {
+    await ready()
+    // Synthetic clicks can't really capture the mouse, so pretend.
+    let captured = null
+    let refuse = true
+    let requests = 0
+    Object.defineProperty(document, 'pointerLockElement', { get: () => captured })
+    document.hasFocus = () => true
+    const setCaptured = (el) => { captured = el; document.dispatchEvent(new Event('pointerlockchange')) }
+    Element.prototype.requestPointerLock = function () {
+      requests++
+      if (refuse) document.dispatchEvent(new Event('pointerlockerror'))
+      else setCaptured(this)
+    }
+    document.exitPointerLock = () => setCaptured(null)
+
+    drop(await fixture('mouse.sfc'), 'some file.sfc')
+    const log = { 'the game starts': await started() }
+    const clock = fakeFrames(); await clock.settle()
+    // The screen's colour as [r, g, b], a few frames from now.
+    const screen = () => {
+      for (let i = 0; i < 4; i++) clock.tick(1000 / 60)
+      const copy = document.createElement('canvas')
+      copy.width = copy.height = 1
+      const context = copy.getContext('2d')
+      context.drawImage(document.querySelector('canvas'), 0, 0, 1, 1)
+      return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
+    }
+    // Of 31, 0x0101 is red 1, green 8, blue 0; the left button adds green 2, blue 16.
+    const is = ([r, g, b], blue) => r > 0 && g > 40 && (blue ? b > 100 : b < 20)
+    const pic = picture()
+    const at = [(pic.left + pic.right) / 2, (pic.top + pic.bottom) / 2]
+    log['port 1 has a mouse'] = is(screen(), false) || String(screen())
+
+    mouse('pointerdown', ...at, 1)
+    log['if capturing is refused the click still counts'] = requests === 1 && is(screen(), true)
+    mouse('pointerup', ...at, 0)
+    refuse = false
+    mouse('pointerdown', ...at, 1); mouse('pointerup', ...at, 0)
+    log['the next click captures the mouse'] = requests === 2 && captured === document.querySelector('canvas')
+    mouse('pointerdown', ...at, 1)
+    log['clicks reach the game while captured'] = requests === 2 && is(screen(), true)
+    mouse('pointerup', ...at, 0)
+    log['and let go'] = is(screen(), false)
+
+    // While captured the position stays put and only movementX and Y change.
+    const { Player } = await import('./player.js')
+    const { pointerState } = Player.prototype
+    const moved = [0, 0]
+    Player.prototype.pointerState = function (device, index, id) {
+      const value = pointerState.call(this, device, index, id)
+      if (device === 2 && id < 2) moved[id] += value
+      return value
+    }
+    captured.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, pointerType: 'mouse', clientX: at[0], clientY: at[1], movementX: 100, movementY: -50, bubbles: true }))
+    screen()
+    Player.prototype.pointerState = pointerState
+    const scale = document.querySelector('canvas').width / (pic.right - pic.left)
+    log['captured movement reaches the game'] = (Math.abs(moved[0] - 100 * scale) <= 1 && Math.abs(moved[1] + 50 * scale) <= 1) || String(moved)
+
+    setCaptured(null) // what the browser does on Esc
+    key('keydown', 'Escape', 27) // some browsers send this as well
+    log['Esc opens the menu, once'] = menuOpen()
+    log['the menu shows the title in the header'] = $('game-title').textContent === 'MARIOPAINT'
+    $('resume').click()
+    mouse('pointerdown', ...at, 1)
+    log['the click that captures the mouse stays out of the game'] = captured !== null && is(screen(), false)
+    mouse('pointerup', ...at, 0)
+
+    touch('pointerdown', 5, ...at)
+    log['a finger moves the mouse without pressing'] = is(screen(), false)
+    touch('pointerup', 5, ...at)
+    key('keydown', 'a', 65)
+    log['A is the left button'] = is(screen(), true)
+    key('keyup', 'a', 65)
     clock.restore()
     return log
   }

@@ -370,6 +370,7 @@
           cp ${./utils.js} utils.js
           cp ${./tests/get-extension.test.mjs} tests/get-extension.test.mjs
           cp ${./tests/parse-overlay.test.mjs} tests/parse-overlay.test.mjs
+          cp ${./tests/titles.test.mjs} tests/titles.test.mjs
           node --test tests/*.test.mjs
           touch $out
         '';

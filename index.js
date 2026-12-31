@@ -3,7 +3,7 @@ import JSZip from './vendor/jszip.js'
 import localForage from './vendor/localforage.js'
 import { Core } from './retro.js'
 import { Player, GameRejected } from './player.js'
-import { getExtension, parseOverlay } from './utils.js'
+import { getExtension, parseOverlay, romTitle, tidyTitle } from './utils.js'
 
 const settings = await fetch('settings.json').then((response) => response.json())
 
@@ -206,6 +206,7 @@ async function play (rom, extension, title) {
   const name = coreFor(extension)
   const md5 = SparkMD5.ArrayBuffer.hash(rom)
   lastGame = { rom, extension, md5, title }
+  const headerTitle = romTitle(name, new Uint8Array(rom))
   const overlayPath = settings.overlays[name]
   const [createCore, snapshot, battery, layouts] = await Promise.all([
     import(`./vendor/cores/${name}.js`).then((module) => module.default, function (e) {
@@ -231,6 +232,10 @@ async function play (rom, extension, title) {
     })
     // MAME finds out which game it is from the file's name, so keep it.
     player = new Player(canvas, new Core(module, settings.options?.[name]), rom, extension, title)
+    // Before loading a snapshot, so the game never sees a gamepad there.
+    for (const { port, device, games } of settings.controllers?.[name] || []) {
+      if (games.some((title) => title.toLowerCase() === headerTitle?.toLowerCase())) player.plugIn(port, device)
+    }
     // In-game saves are raw cartridge memory, the same for any emulator of
     // the system, so they load whatever core wrote them (if the size matches).
     if (battery) player.writeBattery(battery)
@@ -251,7 +256,7 @@ async function play (rom, extension, title) {
     canvas,
     md5,
     name,
-    title,
+    title: tidyTitle(headerTitle || title), // what the menu shows
     player,
     coreVersion: player.core.systemInfo().version.trim(),
     battery: player.readBattery(),
@@ -595,10 +600,40 @@ for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'])
 
 const overlayHeld = () => overlayKeys.size > 0
 
-// The mouse, or a finger on the game picture, for cores that read a mouse or
-// pointer (the Sega Pico's pen, for one). Only one press counts at a time.
+// The mouse, or a finger on the game picture, for cores that read a mouse,
+// light gun or pointer (the Sega Pico's pen, for one). Only one press counts at a time.
 let gamePointer = null // id of the pointer pressing on the picture
 let lastPointer = null // where it was, for working out mouse movement
+
+// Games played with a mouse (player.hasMouse) move their own cursor by however
+// far the mouse moves, so the two drift apart unless the page captures the
+// mouse. The first click on the picture does that and doesn't reach the game.
+// If the browser refuses, clicks go through and each one tries again.
+let captureRefused = false
+let releasedAt = -Infinity // when the browser last let go of the mouse
+const mouseCaptured = () => Boolean(game && document.pointerLockElement === game.canvas)
+
+function captureMouse () {
+  // Refusals are handled by pointerlockerror; not every browser returns a promise.
+  Promise.resolve(game.canvas.requestPointerLock()).catch(() => {})
+}
+
+document.addEventListener('pointerlockerror', () => { captureRefused = true })
+
+document.addEventListener('pointerlockchange', function () {
+  lastPointer = null
+  if (mouseCaptured()) {
+    captureRefused = false
+    if (!game.player.running) document.exitPointerLock() // the menu opened meanwhile
+    return
+  }
+  // Esc releases the mouse, and most browsers don't tell the page about the
+  // key, so open the menu from here. Switching windows also releases it.
+  if (game && playing() && game.player.running && document.hasFocus()) {
+    releasedAt = performance.now()
+    openMenu(true)
+  }
+})
 
 // Where x, y is on the game picture, from -1 to 1 across and down.
 function pictureAt (x, y) {
@@ -618,7 +653,12 @@ function onGamePointer (event) {
   const at = pictureAt(event.clientX, event.clientY)
   if (event.type === 'pointerdown' && gamePointer === null) {
     const onButton = touches.get(event.pointerId)?.size > 0
-    if (!at.inside || onButton || event.target.closest('.pad-menu, .menu-button')) return
+    // A gun can shoot beside the picture; many games reload that way.
+    if (!(at.inside || player.usesGun) || onButton || event.target.closest('.pad-menu, .menu-button')) return
+    if (player.hasMouse && event.pointerType === 'mouse' && !mouseCaptured() && game.canvas.requestPointerLock) {
+      captureMouse()
+      if (!captureRefused) return
+    }
     gamePointer = event.pointerId
     lastPointer = null
   }
@@ -627,7 +667,12 @@ function onGamePointer (event) {
   if (!following) return
   player.pointer.x = Math.max(-1, Math.min(1, at.x))
   player.pointer.y = Math.max(-1, Math.min(1, at.y))
-  if (lastPointer) {
+  player.pointer.outside = !at.inside
+  if (mouseCaptured() && event.pointerType === 'mouse') {
+    // The position stays put while captured; only the movement is reported.
+    player.mouse.dx += event.movementX * at.gamePixel
+    player.mouse.dy += event.movementY * at.gamePixel
+  } else if (lastPointer) {
     player.mouse.dx += (event.clientX - lastPointer.x) * at.gamePixel
     player.mouse.dy += (event.clientY - lastPointer.y) * at.gamePixel
   }
@@ -637,7 +682,9 @@ function onGamePointer (event) {
     if (event.pointerType !== 'mouse') lastPointer = null
   }
   player.pointer.down = gamePointer !== null
-  player.mouse.buttons = gamePointer === null ? 0 : event.pointerType === 'mouse' ? event.buttons : 1
+  // With a mouse plugged in, a finger only moves it, like on a trackpad.
+  const fingerButtons = player.hasMouse ? 0 : 1
+  player.mouse.buttons = gamePointer === null ? 0 : event.pointerType === 'mouse' ? event.buttons : fingerButtons
 }
 
 for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
@@ -668,6 +715,7 @@ const menuOpen = () => !hidden(menu) && !menu.classList.contains('closing')
 // gamepad, so the focused item gets highlighted.
 function openMenu (navigating) {
   game.player.stop()
+  if (mouseCaptured()) document.exitPointerLock()
   releaseKeys()
   hide(overlay)
   hide(menuButton)
@@ -771,6 +819,8 @@ window.addEventListener('contextmenu', function (event) {
 window.addEventListener('keydown', function (event) {
   if (event.key === 'Escape' && playing()) {
     event.preventDefault()
+    // This same press may have just released the mouse and opened the menu.
+    if (performance.now() - releasedAt < 200) return
     if (menuOpen()) menuBack()
     else openMenu(true)
   }

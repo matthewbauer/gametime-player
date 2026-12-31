@@ -4,9 +4,11 @@
 // Started as a port of matthewbauer/x-retro (player.coffee).
 
 import {
-  HW_FRAME, DEVICE_JOYPAD, JOYPAD_DOWN, JOYPAD_LEFT, JOYPAD_RIGHT, JOYPAD_UP, MEMORY_RTC, MEMORY_SAVE_RAM,
+  HW_FRAME, DEVICE_JOYPAD, JOYPAD_A, JOYPAD_B, JOYPAD_DOWN, JOYPAD_LEFT, JOYPAD_RIGHT, JOYPAD_START, JOYPAD_UP, MEMORY_RTC, MEMORY_SAVE_RAM,
   PIXEL_FORMAT_RGB565, PIXEL_FORMAT_XRGB8888,
   DEVICE_ANALOG, DEVICE_MOUSE, MOUSE_X, MOUSE_Y, MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE, MOUSE_WHEELUP, MOUSE_WHEELDOWN,
+  DEVICE_LIGHTGUN, LIGHTGUN_TRIGGER, LIGHTGUN_AUX_A, LIGHTGUN_AUX_B, LIGHTGUN_START,
+  LIGHTGUN_SCREEN_X, LIGHTGUN_SCREEN_Y, LIGHTGUN_IS_OFFSCREEN, LIGHTGUN_RELOAD,
   DEVICE_POINTER, POINTER_X, POINTER_Y, POINTER_PRESSED, POINTER_COUNT
 } from './retro.js'
 
@@ -63,12 +65,14 @@ export class Player {
     this.keys = {} // W3C button index -> pressed, set by the page
     this.pads = []
     // Also set by the page. `pointer` is where on the picture the mouse or
-    // finger is, from -1 to 1 across; `mouse` adds up movement (in game
+    // finger is, from -1 to 1 across (`outside` if it's beside it); `mouse` adds up movement (in game
     // pixels) and wheel clicks until the core next polls.
-    this.pointer = { x: 0, y: 0, down: false }
+    this.pointer = { x: 0, y: 0, down: false, outside: false }
     this.mouse = { buttons: 0, dx: 0, dy: 0, wheel: 0 }
     this.mouseFrame = { dx: 0, dy: 0, wheel: 0 }
-    this.usesPointer = false // whether the core has asked about a mouse or pointer
+    this.usesPointer = false // whether the core has asked about a mouse, pointer or gun with a second button
+    this.usesGun = false // whether it has asked about a light gun
+    this.hasMouse = false // whether a mouse is plugged in instead of the first gamepad
     this.usesSticks = false // whether it has asked about analog sticks
 
     core.onVideo = this.videoRefresh
@@ -96,6 +100,16 @@ export class Player {
 
     this.frameTime = 1000 / core.avInfo.fps
     this.initAudio(core.avInfo.sampleRate)
+  }
+
+  // Plugs in another controller, for games that can't be played with a
+  // gamepad. `device` is a libretro device, or a core's own variant of one (the
+  // kind of device is its low byte). With a mouse, A and B work as its left and
+  // right buttons, so a phone can hold a button while a finger on the picture
+  // moves the mouse.
+  plugIn (port, device) {
+    if ((device & 0xFF) === DEVICE_MOUSE) this.hasMouse = true
+    this.core.setControllerPortDevice(port, device)
   }
 
   // A core drawing with WebGL draws at the size it reports.
@@ -262,8 +276,15 @@ export class Player {
 
   inputState = (port, device, index, id) => {
     if (device === DEVICE_MOUSE || device === DEVICE_POINTER) {
-      this.usesPointer = true
+      // Only the first player has a mouse. (Nestopia asks about the second's in
+      // every game, which shouldn't cost the page its right-click menu.)
+      if (port === 0) this.usesPointer = true
       return port === 0 ? this.pointerState(device, index, id) : 0
+    }
+    if (device === DEVICE_LIGHTGUN) {
+      this.usesGun = true
+      if (id === LIGHTGUN_AUX_A) this.usesPointer = true // the right button does that
+      return this.gunState(id) // whichever port the gun is in
     }
     if (device === DEVICE_ANALOG) {
       this.usesSticks = true
@@ -310,11 +331,37 @@ export class Player {
     switch (id) {
       case MOUSE_X: return mouseFrame.dx
       case MOUSE_Y: return mouseFrame.dy
-      case MOUSE_LEFT: return mouse.buttons & 1
-      case MOUSE_RIGHT: return (mouse.buttons >> 1) & 1
+      case MOUSE_LEFT: return (mouse.buttons & 1) || this.mouseButtonOnPad(JOYPAD_A)
+      case MOUSE_RIGHT: return ((mouse.buttons >> 1) & 1) || this.mouseButtonOnPad(JOYPAD_B)
       case MOUSE_MIDDLE: return (mouse.buttons >> 2) & 1
       case MOUSE_WHEELUP: return mouseFrame.wheel < 0 ? 1 : 0
       case MOUSE_WHEELDOWN: return mouseFrame.wheel > 0 ? 1 : 0
+    }
+    return 0
+  }
+
+  padButton (id) {
+    return this.inputState(0, DEVICE_JOYPAD, 0, id) ? 1 : 0
+  }
+
+  mouseButtonOnPad (id) {
+    return this.hasMouse ? this.padButton(id) : 0
+  }
+
+  // A light gun aims where the mouse or finger is. Its other buttons are on the
+  // gamepad (and the right mouse button), for touch screens.
+  gunState (id) {
+    const { pointer, mouse } = this
+    const trigger = mouse.buttons & 1
+    switch (id) {
+      case LIGHTGUN_SCREEN_X: return Math.round(pointer.x * 0x7fff)
+      case LIGHTGUN_SCREEN_Y: return Math.round(pointer.y * 0x7fff)
+      case LIGHTGUN_IS_OFFSCREEN: return pointer.outside ? 1 : 0
+      case LIGHTGUN_TRIGGER: return trigger
+      case LIGHTGUN_RELOAD: return pointer.outside ? trigger : 0
+      case LIGHTGUN_AUX_A: return ((mouse.buttons >> 1) & 1) || this.padButton(JOYPAD_A)
+      case LIGHTGUN_AUX_B: return this.padButton(JOYPAD_B)
+      case LIGHTGUN_START: return this.padButton(JOYPAD_START)
     }
     return 0
   }

@@ -8,11 +8,12 @@
 //   reject   refuse to load the game
 //   badSave  refuse to load a save state
 //   readsPointer  read the mouse and pointer every frame
+//   readsGun  read a light gun in the second port every frame
 //   rotation  ask (with SET_ROTATION) for the picture turned this many quarter
 //            turns counter-clockwise
 //
 // and read back runs, resets and input (the 16 joypad buttons it last saw),
-// plus pointer and mouse when it reads them.
+// plus pointer, mouse and gun when it reads them.
 export default async function createCore () {
   const st = globalThis.__fake || (globalThis.__fake = {})
   Object.assign(st, { runs: 0, resets: 0, format: '1555', ...st })
@@ -88,6 +89,10 @@ export default async function createCore () {
       if (st.readsPointer) {
         st.pointer = [0, 1, 2].map((id) => cb.input(0, 6, 0, id)) // x, y, pressed
         st.mouse = [0, 1, 2, 3, 4, 5].map((id) => cb.input(0, 2, 0, id)) // dx, dy, left, right, wheel up, wheel down
+      }
+      if (st.readsGun) {
+        // x, y, off the screen, trigger, reload, second button, third, start
+        st.gun = [13, 14, 15, 2, 16, 3, 4, 6].map((id) => cb.input(1, 4, 0, id))
       }
       const bpp = st.format === '8888' ? 4 : 2
       const pitch = (W + PAD) * bpp

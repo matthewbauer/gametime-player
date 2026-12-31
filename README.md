@@ -18,7 +18,7 @@ A running demo is available at https://matthewbauer.us/gametime-player/.
 | Game Boy Advance | mGBA |
 | NES | Nestopia |
 | SNES | Snes9x |
-| Master System, Game Gear, Genesis / Mega Drive | Genesis Plus GX |
+| Master System, Game Gear, Genesis / Mega Drive, Pico | Genesis Plus GX |
 | 32X | PicoDrive |
 | Game & Watch | gw |
 | Vectrex | vecx |
@@ -38,6 +38,12 @@ A running demo is available at https://matthewbauer.us/gametime-player/.
 
 A zip with no game for the other systems inside is taken to be an arcade game;
 MAME goes by its name (`pacman.zip`), so keep the romset's name.
+
+Mario Paint and Mario & Wario need a SNES mouse to play so it is
+configured by default, based on name in ROM header. Seperate buttons
+are provided on touch screens to click. Light gun games work
+similarly. Again, detection of a light gun game is based on the ROM
+header.
 
 Snes9x, Genesis Plus GX, PicoDrive and MAME 2003-Plus are free for
 non-commercial use only.
