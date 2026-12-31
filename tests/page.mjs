@@ -130,6 +130,15 @@ async function yellowSamples () {
   }
   return yellow
 }
+// The screen is blank for a moment as the demo starts, and how long that takes
+// depends on the machine, so give it up to ten seconds.
+async function drawsYellow () {
+  for (let i = 0; i < 50; i++) {
+    if (await yellowSamples() >= 3) return true
+    await sleep(100)
+  }
+  return false
+}
 const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
 const centre = (el) => { const box = el.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2] }
 // A finger on the touch screen, at x, y in page pixels.
@@ -877,7 +886,7 @@ tests.push({
       drop(data, 'cube.z64')
       const checks = {
         'plays': await started() || 'error: ' + $('error-message').textContent,
-        'the picture is drawn': await yellowSamples() >= 3
+        'the picture is drawn': await drawsYellow()
       }
       $('menu-button').click(); await sleep(1000)
       checks['the snapshot is saved'] = Boolean(await (await storage()).getItem(await md5Of(data.buffer)))
@@ -890,7 +899,7 @@ tests.push({
         checks: {
           // The core only takes a state once it has run a frame.
           'resumes from the snapshot': await started() || 'error: ' + $('error-message').textContent,
-          'and draws': await yellowSamples() >= 3
+          'and draws': await drawsYellow()
         }
       }
     }
