@@ -107,6 +107,13 @@ export function snesScope () {
   return rom
 }
 
+// Has Lethal Enforcers' title, so the page plugs in a Justifier.
+export function snesJustifier () {
+  const rom = snes()
+  ascii(rom, 'LETHAL ENFORCERS     ', 0x7FC0)
+  return rom
+}
+
 // Genesis Plus GX knows a Pico by its header.
 export function pico () {
   const rom = genesis()
@@ -252,6 +259,7 @@ export const all = {
   'test.sfc': snes,
   'mouse.sfc': snesMouse,
   'scope.sfc': snesScope,
+  'justifier.sfc': snesJustifier,
   'test.md': genesis,
   'test.pco': pico,
   'menacer.md': menacer,

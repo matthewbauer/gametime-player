@@ -794,6 +794,32 @@ tests.push({
   }
 })
 
+tests.push({
+  name: 'Justifier (snes9x)',
+  async run () {
+    await ready()
+    // What the core last heard about each of the gun's inputs.
+    const { Player } = await import('./player.js')
+    const { gunState } = Player.prototype
+    const gun = {}
+    Player.prototype.gunState = function (id) { return (gun[id] = gunState.call(this, id)) }
+    drop(await fixture('justifier.sfc'), 'game.sfc')
+    const log = { 'the game starts': await started() }
+    const pic = picture()
+    const y = (pic.top + pic.bottom) / 2
+    mouse('pointerdown', pic.left + 10, y, 1); await frames(6)
+    log['a click shoots'] = gun[2] === 1 && gun[15] === 0
+    mouse('pointerup', pic.left + 10, y, 0)
+    mouse('pointerdown', pic.left - 5, y, 1); await frames(6)
+    log['a click beside the picture reloads'] = gun[16] === 1 && gun[15] === 1
+    mouse('pointerup', pic.left - 5, y, 0)
+    key('keydown', 'Enter', 13); await frames(6)
+    log['Start is on the gun'] = gun[6] === 1
+    key('keyup', 'Enter', 13)
+    return log
+  }
+})
+
 // These cores plug the gun in by themselves. Nestopia asks about it in every
 // game, but that doesn't cost NES games the right-click menu.
 for (const [file, usesPointer] of [['menacer.md', true], ['test.nes', false], ['test.md', false], ['test.pco', true]]) {

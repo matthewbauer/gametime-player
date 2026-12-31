@@ -86,6 +86,13 @@
           "YOSHI'S SAFARI",
           "ヨッシーノロードハンティング"
         ]
+      },
+      {
+        "port": 1,
+        "device": 516,
+        "games": [
+          "LETHAL ENFORCERS"
+        ]
       }
     ]
   },
