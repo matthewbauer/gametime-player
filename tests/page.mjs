@@ -297,6 +297,7 @@ tests.push({
     const log = {}
 
     key('keydown', 'Escape', 27); await sleep(300)
+    log['the picture is scaled up without blurring'] = getComputedStyle(document.querySelector('canvas')).imageRendering === 'pixelated'
     log['title is the file name'] = $('game-title').textContent === 'Some Game (USA)'
     log['resume focused'] = document.activeElement === $('resume')
     log['delete option shown once there is a save'] = vis('delete-save')
