@@ -537,7 +537,50 @@ tests.push({
       $('delete-save').click(); $('confirm-yes').click(); await sleep(2500)
       const lf = await storage()
       const battery = await lf.getItem(md5 + '.battery')
-      return { checks: { 'start over deletes everything and boots fresh': battery && battery.sram[0] === 0 && (await lf.getItem(md5 + '.old')) === null && document.querySelectorAll('canvas').length === 1 } }
+      return { checks: { 'start over deletes everything and boots fresh': battery && battery.sram[0] === 0 && (await lf.getItem(md5 + '.old')) === null && document.querySelectorAll('canvas').length === 1 }, next: md5 }
+    },
+    async function (md5) {
+      await ready()
+      const downloads = []
+      const { createObjectURL } = URL
+      let blob
+      URL.createObjectURL = (b) => { blob = b; return createObjectURL.call(URL, b) }
+      HTMLAnchorElement.prototype.click = function () { downloads.push({ name: this.download, blob }) }
+      const choose = async (data, name) => {
+        const files = new DataTransfer()
+        files.items.add(new File([data], name))
+        $('savechooser').files = files.files
+        $('savechooser').dispatchEvent(new Event('change')); await sleep(300)
+      }
+      drop(await fixture('counter.gb'), 'My Game (USA).gb'); await sleep(2000)
+      $('menu-button').click(); await sleep(400)
+      const checks = {}
+      $('save').click()
+      checks['download save offers both kinds'] = vis('confirm') && vis('confirm-other') && downloads.length === 0
+      $('confirm-yes').click()
+      const saved = new Uint8Array(await downloads[0].blob.arrayBuffer())
+      checks['the in-game save is the plain memory, named like the game'] = downloads[0].name === 'My Game (USA).sav' && saved.length === 8192
+      checks['then the menu is back'] = vis('options') && !vis('confirm')
+      $('save').click(); $('confirm-other').click()
+      const state = new Uint8Array(await downloads[1].blob.arrayBuffer())
+      checks['the save state is separate'] = downloads[1].name === 'My Game (USA).gambatte.state' && state.length > 8192
+
+      await choose(new Uint8Array(100), 'junk.sav')
+      checks['a file that is neither is refused'] = vis('menu') && !vis('confirm') && vis('toast')
+      // From another emulator, with a clock on the end. The game adds one when it starts.
+      const other = new Uint8Array(8192 + 48).fill(7)
+      other[0] = 41
+      await choose(other, 'other.sav')
+      checks['loading an in-game save asks first'] = vis('confirm') && !vis('confirm-other')
+      $('confirm-yes').click(); await sleep(2500)
+      const lf = await storage()
+      const battery = await lf.getItem(md5 + '.battery')
+      checks['and the game starts from it'] = battery.sram[0] === 42 && battery.sram[1] === 7 && battery.sram.length === 8192 && !vis('menu') && document.querySelectorAll('canvas').length === 1
+      checks['keeping the old snapshot'] = (await lf.getItem(md5 + '.old')) !== null
+      $('menu-button').click(); await sleep(400)
+      await choose(state, 'old-style-name.sav'); await sleep(200)
+      checks['a save state still loads, even called .sav'] = !vis('menu') || $('menu').classList.contains('closing')
+      return { checks }
     }
   ]
 })

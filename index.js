@@ -3,7 +3,7 @@ import JSZip from './vendor/jszip.js'
 import localForage from './vendor/localforage.js'
 import { Core } from './retro.js'
 import { Player, GameRejected } from './player.js'
-import { getExtension, parseOverlay, romTitle, tidyTitle } from './utils.js'
+import { batteryFile, batteryFromFile, getExtension, hasBattery, parseOverlay, romTitle, tidyTitle } from './utils.js'
 
 const settings = await fetch('settings.json').then((response) => response.json())
 
@@ -111,7 +111,8 @@ function stopGame () {
 //                  uncompressed, or just the state bytes.
 //   <md5>.battery  the cartridge's own save memory: { core, sram, rtc },
 //                  written only when it changes
-//   <md5>.old      a snapshot that couldn't be loaded, kept so it isn't lost
+//   <md5>.old      a snapshot that couldn't be loaded, or that a loaded save file
+//                  replaced, kept so it isn't lost
 // If a snapshot goes bad, the game can still start from its in-game save.
 const batteryKey = (md5) => md5 + '.battery'
 const oldKey = (md5) => md5 + '.old'
@@ -969,9 +970,15 @@ $('resume').addEventListener('click', resume)
 let confirmed = null
 let askedFrom = null
 
-function ask (from, question, answer, destructive, action) {
+// `other` is a second answer, if there is one: { answer, action }.
+function ask (from, question, answer, destructive, action, other) {
   askedFrom = from
   confirmed = action
+  $('confirm-other').classList.toggle('hidden', !other)
+  if (other) {
+    $('confirm-other').textContent = other.answer
+    $('confirm-other').onclick = other.action
+  }
   $('confirm-text').textContent = question
   $('confirm-yes').textContent = answer
   $('confirm-yes').classList.toggle('destructive', destructive)
@@ -1011,11 +1018,44 @@ $('show-controls').addEventListener('click', function () {
   setControlsOpen(hidden($('controls')))
 })
 
+function downloadState () {
+  download(game.player.saveState(), `${lastGame.title}.${game.name}.state`)
+}
+
 $('save').addEventListener('click', function () {
-  download(game.player.saveState(), game.md5 + '.' + game.name + '.sav')
+  const { sram } = game.player.readBattery()
+  if (!hasBattery(sram)) return downloadState()
+  ask(this, 'Which one? The in-game save also works in other emulators. The save state is this exact moment, but only works here.', 'in-game save', false, function () {
+    // Other emulators look for a save named like the ROM.
+    const extension = ['gambatte', 'mgba', 'nestopia'].includes(game.name) ? '.sav' : '.srm'
+    download(batteryFile(game.name, sram, lastGame.rom), lastGame.title + extension)
+    $('confirm-no').click()
+  }, {
+    answer: 'save state',
+    action () {
+      downloadState()
+      $('confirm-no').click()
+    }
+  })
 })
 
 $('load').addEventListener('click', () => savechooser.click())
+
+// Games read their save memory when they start, so put the save where the next
+// start finds it, with no snapshot to resume instead.
+function loadBattery (sram) {
+  const { rom, extension, md5, title } = lastGame
+  const battery = { core: game.name, ...game.player.readBattery(), sram }
+  hide(menu)
+  show(loading)
+  stopGame()
+  localForage.setItem(batteryKey(md5), battery)
+    .then(() => setSnapshotAside(md5))
+    .then(() => playOrFail(rom, extension, title), function (e) {
+      console.error(e)
+      showError("Couldn't store that save.")
+    })
+}
 
 savechooser.addEventListener('change', function () {
   const file = this.files[0]
@@ -1023,8 +1063,17 @@ savechooser.addEventListener('change', function () {
   if (!file) return
   const reader = new FileReader()
   reader.addEventListener('load', function () {
+    const data = new Uint8Array(reader.result)
     try {
-      game.player.loadState(new Uint8Array(reader.result))
+      // An in-game save or a save state? Downloaded states used to be called
+      // .sav as well, so go by size.
+      const { sram } = game.player.readBattery()
+      const battery = sram && data.length !== game.player.saveState().length && batteryFromFile(data, sram.length)
+      if (battery) {
+        ask($('load'), "Load this in-game save? It replaces the game's current one, and the game restarts.", 'load', false, () => loadBattery(battery))
+        return
+      }
+      game.player.loadState(data)
       resume()
     } catch (e) {
       console.error(e)
@@ -1059,10 +1108,10 @@ $('delete-and-retry').addEventListener('click', function () {
 })
 
 $('download-snapshot').addEventListener('click', function () {
-  const { md5 } = lastGame
+  const { md5, title } = lastGame
   localForage.getItem(md5).then(async function (snapshot) {
     if (snapshot == null) return
-    download(await stateOf(snapshot), md5 + '.' + (snapshot.core || 'old') + '.sav')
+    download(await stateOf(snapshot), `${title}.${snapshot.core || 'old'}.state`)
   }).catch(console.error)
 })
 

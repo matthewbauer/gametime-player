@@ -77,6 +77,32 @@ export function tidyTitle (title) {
   return text || title
 }
 
+// In-game saves as files other emulators read: the cartridge's memory as it is.
+// mGBA always gives us room for the biggest kind of GBA save, so cut it to the
+// size of the kind the game has, which the ROM names.
+export function batteryFile (core, sram, rom) {
+  if (core !== 'mgba') return sram
+  const kind = new TextDecoder('latin1').decode(rom).match(/(FLASH1M|FLASH512|FLASH|SRAM|EEPROM)(_F)?_V\d/)
+  const size = kind && { FLASH1M: 131072, FLASH512: 65536, FLASH: 65536, SRAM: 32768, EEPROM: 8192 }[kind[1]]
+  return size ? sram.subarray(0, size) : sram
+}
+
+// Whether there's an in-game save in this memory, rather than a blank chip.
+export const hasBattery = (sram) => Boolean(sram) && sram.some((byte) => byte !== sram[0])
+
+// What a save file from another emulator means for a cartridge with `size` bytes
+// of save memory, or null if it isn't one. Some emulators add a clock at the end.
+export function batteryFromFile (data, size) {
+  if (!size) return null
+  if (data.length >= size && data.length - size <= 64) return data.slice(0, size)
+  if (size === 131072 && [512, 8192, 32768, 65536].includes(data.length)) { // GBA; see batteryFile
+    const sram = new Uint8Array(size).fill(0xFF)
+    sram.set(data)
+    return sram
+  }
+  return null
+}
+
 // RetroArch overlay .cfg files are plain `key = value` lines. Each file has
 // numbered layouts; we use the ones named "landscape" and "portrait".
 export function parseOverlay (text) {
