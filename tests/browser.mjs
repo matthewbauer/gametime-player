@@ -38,6 +38,7 @@ const strayRequests = []
 //   silent   requests get no answer
 //   stalls   they get half of one
 //   trickles they get it all, slowly
+//   updated  utils.js has changed
 let network = 'fine'
 const server = http.createServer(function (request, response) {
   const url = decodeURIComponent(new URL(request.url, 'http://x').pathname)
@@ -59,12 +60,16 @@ const server = http.createServer(function (request, response) {
   } else if (url !== '/favicon.ico') { // browsers ask for that on their own
     strayRequests.push(url)
   }
+  if (network === 'updated' && url === PREFIX + 'utils.js') {
+    response.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'max-age=600' })
+    return response.end(fs.readFileSync(file) + '\n// updated')
+  }
   if (file && fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html')
   if (!file || !fs.existsSync(file)) {
     response.writeHead(404)
     return response.end()
   }
-  response.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' })
+  response.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream', 'cache-control': 'max-age=600' }) // like GitHub Pages
   if (network === 'stalls' || network === 'trickles') {
     const data = fs.readFileSync(file)
     const half = Math.ceil(data.length / 2)

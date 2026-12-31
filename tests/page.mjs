@@ -721,6 +721,18 @@ for (const network of ['silent', 'stalls']) {
 }
 
 tests.push({
+  name: 'an update arrives though the browser has the old file cached',
+  async run () {
+    await ready()
+    await navigator.serviceWorker.ready
+    await sleep(1000)
+    await fetch('/network/updated', { method: 'POST' })
+    const text = await fetch('utils.js').then((response) => response.text())
+    return { 'the new file': text.endsWith('// updated') }
+  }
+})
+
+tests.push({
   name: 'a slow network still brings updates',
   async run () {
     await ready()

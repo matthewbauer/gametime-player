@@ -24,9 +24,14 @@ async function answer ({ request, clientId, resultingClientId }) {
   const page = resultingClientId || clientId
   const cache = await caches.open('gametime-player')
   const copy = await cache.match(request)
+  // Ask whether our own files have changed, rather than trust the browser's cache
+  // for as long as the server allows. That could give a new index.js an old
+  // utils.js, without something it needs.
+  const ours = new URL(request.url).origin === self.location.origin
+  const options = ours ? { cache: 'no-cache' } : undefined
   if (copy && usingCopies.has(page)) return copy
   try {
-    const response = copy ? await arrives(request) : await fetch(request)
+    const response = copy ? await arrives(request, options) : await fetch(request, options)
     if (response.ok) cache.put(request, response.clone()).catch(console.warn)
     return response
   } catch (e) {
@@ -38,8 +43,8 @@ async function answer ({ request, clientId, resultingClientId }) {
 
 // Fetches all of something, giving up when nothing comes for a while. One that's
 // slow but coming is fine.
-async function arrives (request) {
-  const response = await soon(fetch(request))
+async function arrives (request, options) {
+  const response = await soon(fetch(request, options))
   const reader = response.clone().body?.getReader()
   while (reader && !(await soon(reader.read())).done);
   return response
