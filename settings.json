@@ -61,6 +61,32 @@
       "mame2003-plus_skip_warnings": "enabled"
     }
   },
+  "freeGames": [
+    {
+      "title": "Tobu Tobu Girl Deluxe",
+      "url": "https://cdn.jsdelivr.net/gh/gbdev/database@85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/tobutobugirldeluxe/tobudx.gb"
+    },
+    {
+      "title": "Libbet and the Magic Floor",
+      "url": "https://cdn.jsdelivr.net/gh/gbdev/database@85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/libbet/libbet.gb"
+    },
+    {
+      "title": "Shock Lobster",
+      "url": "https://raw.githubusercontent.com/gbdev/database/85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/shock-lobster/shocklobster.gb"
+    },
+    {
+      "title": "µCity",
+      "url": "https://cdn.jsdelivr.net/gh/gbdev/database@85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/ucity/ucity.gbc"
+    },
+    {
+      "title": "Nova the Squirrel",
+      "url": "https://cdn.jsdelivr.net/gh/nesdev-org/homebrew-db@35b4297bb5c53b40b627529a7211d5d45ed920d8/entries/novathesquirrel/nova.nes"
+    },
+    {
+      "title": "Varooom 3D",
+      "url": "https://cdn.jsdelivr.net/gh/gbadev-org/games@5959586dbc2faf0e4e60351bc5761242ebccae2d/entries/varooom3d/varooom-3d.gba"
+    }
+  ],
   "controllers": {
     "snes9x": [
       {
@@ -72,8 +98,16 @@
         ],
         "cursors": {
           "MARIOPAINT": {
-            "x": [1244, 1236, 1238],
-            "y": [1246, 1240, 1242]
+            "x": [
+              1244,
+              1236,
+              1238
+            ],
+            "y": [
+              1246,
+              1240,
+              1242
+            ]
           }
         }
       },
@@ -109,6 +143,118 @@
     "nestopia": "./overlays/gamepads/nes/nes.cfg"
   },
   "controls": {
+    "default": {
+      "labels": {
+        "default": [
+          [
+            "A B X Y",
+            "A B X Y keys"
+          ],
+          [
+            "L R",
+            "L R keys"
+          ],
+          [
+            "D-pad",
+            "arrow keys"
+          ],
+          [
+            "Start",
+            "Enter"
+          ],
+          [
+            "Select",
+            "Shift"
+          ]
+        ]
+      }
+    },
+    "snes9x": {
+      "colors": {
+        "A": "#c33a3a",
+        "B": "#c99a12",
+        "X": "#3b62b8",
+        "Y": "#2f8f4e"
+      }
+    },
+    "gambatte": {
+      "labels": {
+        "default": [
+          [
+            "A B",
+            "A B keys"
+          ],
+          [
+            "D-pad",
+            "arrow keys"
+          ],
+          [
+            "Start",
+            "Enter"
+          ],
+          [
+            "Select",
+            "Shift"
+          ]
+        ]
+      },
+      "colors": {
+        "A": "#9a2257",
+        "B": "#9a2257"
+      }
+    },
+    "nestopia": {
+      "labels": {
+        "default": [
+          [
+            "A B",
+            "A B keys"
+          ],
+          [
+            "D-pad",
+            "arrow keys"
+          ],
+          [
+            "Start",
+            "Enter"
+          ],
+          [
+            "Select",
+            "Shift"
+          ]
+        ]
+      },
+      "colors": {
+        "A": "#c0202c",
+        "B": "#c0202c"
+      }
+    },
+    "mgba": {
+      "labels": {
+        "default": [
+          [
+            "A B",
+            "A B keys"
+          ],
+          [
+            "L R",
+            "L R keys"
+          ],
+          [
+            "D-pad",
+            "arrow keys"
+          ],
+          [
+            "Start",
+            "Enter"
+          ],
+          [
+            "Select",
+            "Shift"
+          ]
+        ]
+      }
+    },
     "genesis_plus_gx": {
       "keys": {
         "65": "2",
@@ -243,6 +389,10 @@
             "Enter"
           ]
         ]
+      },
+      "colors": {
+        "A": "#3059b5",
+        "B": "#2f8f4e"
       }
     }
   },
@@ -281,7 +431,6 @@
     "67": "1",
     "68": "0",
     "69": "3",
-    "70": "2",
     "71": "3",
     "72": "1",
     "73": "2",

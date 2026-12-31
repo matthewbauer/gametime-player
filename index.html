@@ -24,21 +24,27 @@
 
         <div id="draghint" class="screen draghint hidden">
             <div class="dropzone">
-                <svg class="outline" aria-hidden="true"><rect id="outline" width="100%" height="100%" rx="14"/></svg>
-                <h1>drag a game here to play</h1>
-                <p class="demo">or try a free one: <a id="demo" href="#https://cdn.jsdelivr.net/gh/gbdev/database@85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/tobutobugirldeluxe/tobudx.gb#Tobu%20Tobu%20Girl%20Deluxe">Tobu Tobu Girl Deluxe</a></p>
+                <svg class="outline" aria-hidden="true"><rect width="100%" height="100%" rx="14"/></svg>
+                <h1><span class="with-mouse">drag a game here to play</span><span class="with-touch">tap to choose a game</span></h1>
             </div>
             <div class="footer">
-                <p class="formats"><a id="about" href="about.html">about</a> · <a id="sources" href="vendor/SOURCES.txt">emulator source and licenses</a></p>
-                <button id="help" class="help" aria-label="help" aria-describedby="help-text">?</button>
+                <p class="demo">or try a free one: <a id="demo"></a></p>
+                <a id="help" class="help" href="about.html" aria-label="about" aria-describedby="help-text">?</a>
                 <div id="help-text" class="help-text" role="tooltip">
-                    <p>Drop a game here, or click anywhere to choose a file. Zip, 7z, tar, gz and xz files work too.</p>
-                    <p id="formats" class="formats"></p>
+                    <p>Drop a game here, or click anywhere to choose a file.</p>
+                    <p class="links"><a id="about" href="about.html">about</a> · <a id="sources" href="vendor/SOURCES.txt">emulator source and licenses</a></p>
                 </div>
             </div>
         </div>
 
-        <div id="loading" class="screen center"><p>loading…</p></div>
+        <div id="loading" class="screen loading" role="status">
+            <div class="dropzone">
+                <svg class="outline" aria-hidden="true"><rect width="100%" height="100%" rx="14"/></svg>
+                <div class="blocks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+                <h1>loading…</h1>
+                <p id="loading-title" class="loading-title"></p>
+            </div>
+        </div>
 
         <div id="error" class="screen center hidden">
             <div class="panel">
@@ -62,32 +68,27 @@
             <div class="panel">
                 <h1 id="game-title" class="title"></h1>
                 <p class="subtitle">paused</p>
-                <div id="options" class="options">
-                    <button id="resume" class="primary">resume</button>
-                    <div class="group">
-                        <button id="reset" class="text">reset</button>
-                        <button id="mute" class="text" aria-pressed="false">sound on</button>
+                <div class="menu-parts">
+                    <div id="options" class="options">
+                        <div class="tiles">
+                            <button id="mute" class="tile" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.500l4.5 4v-13l-4.5 4z"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg><span>sound on</span></button>
+                            <button id="fullscreen" class="tile hidden" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="off" d="M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19.5H4.5V15"/><path class="on" d="M9 4.5V9H4.5M19.5 9H15V4.5M15 19.5V15h4.5M4.5 15H9v4.5"/></svg><span>full screen</span></button>
+                            <button id="eject" class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5l7.5 8h-15zM4.5 18h15"/></svg><span>new game</span></button>
+                            <button id="save" class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M4.5 19.5h15"/></svg><span>download save</span></button>
+                            <button id="resume" class="tile play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5l9 5.5-9 5.5z"/></svg><span>resume</span></button>
+                            <button id="load" class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5v-11M7.5 8.5L12 4l4.5 4.5M4.5 19.5h15"/></svg><span>load save</span></button>
+                            <button id="reset" class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5"/></svg><span>reset</span></button>
+                            <button id="show-controls" class="tile" aria-expanded="false" aria-controls="controls"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10.5" rx="5"/><path d="M8 10.200v4M6 12.200h4M15 13.5h.01M17.8 11h.01"/></svg><span>controls</span></button>
+                            <button id="delete-save" class="tile danger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9 7V4.5h6V7M6.5 7l.8 12.5h9.400L17.5 7"/></svg><span>start over</span></button>
+                        </div>
+                        <table id="controls" class="controls hidden"></table>
                     </div>
-                    <div class="group">
-                        <button id="save" class="text">download save</button>
-                        <button id="load" class="text">load save</button>
-                        <button id="delete-save" class="text danger">start over</button>
+                    <div id="confirm" class="options hidden">
+                        <h2 id="confirm-question"></h2>
+                        <p id="confirm-detail"></p>
+                        <button id="confirm-yes" class="primary"></button>
+                        <button id="confirm-no" class="text">cancel</button>
                     </div>
-                    <button id="show-controls" class="text small" aria-expanded="false" aria-controls="controls">controls</button>
-                    <table id="controls" class="controls hidden">
-                        <tr><td>A B X Y</td><td>A B X Y keys</td></tr>
-                        <tr><td>L R</td><td>L R keys</td></tr>
-                        <tr><td>D-pad</td><td>arrow keys</td></tr>
-                        <tr><td>Start</td><td>Enter</td></tr>
-                        <tr><td>Select</td><td>Shift</td></tr>
-                        <tr><td>Menu</td><td>Esc or right-click; on a gamepad, Home or hold Select+Start</td></tr>
-                    </table>
-                </div>
-                <div id="confirm" class="options hidden">
-                    <p id="confirm-text"></p>
-                    <button id="confirm-yes" class="primary"></button>
-                    <button id="confirm-other" class="hidden"></button>
-                    <button id="confirm-no" class="text">cancel</button>
                 </div>
             </div>
         </div>

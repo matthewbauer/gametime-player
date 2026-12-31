@@ -26,7 +26,8 @@ const PREFIX = '/gametime-player/'
 // settings.json plus file types for the fake core (tests/fake-core.js) and for
 // a core that doesn't exist.
 const settings = JSON.parse(fs.readFileSync(path.join(site, 'settings.json'), 'utf8'))
-Object.assign(settings.extensions, { fake: 'fake', fakegenesis: 'fakegenesis', fakesnes: 'fakesnes', gone: 'gone' })
+Object.assign(settings.extensions, { fake: 'fake', fakegenesis: 'fakegenesis', fakesnes: 'fakesnes', fake64: 'fake64', gone: 'gone' })
+settings.controls.fake64 = settings.controls.mupen64plus_next
 settings.controls.fakegenesis = settings.controls.genesis_plus_gx
 settings.overlays.fakesnes = settings.overlays.snes9x
 
@@ -144,6 +145,7 @@ async function runTest (test) {
       await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, ...test.touch, deviceScaleFactor: 1, mobile: true }, sessionId)
       await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }, sessionId)
     }
+    if (test.window) await send('Emulation.setDeviceMetricsOverride', { ...test.window, deviceScaleFactor: 1, mobile: false }, sessionId)
     const steps = test.steps || [test.run]
     const checks = {}
     let carry = test.args

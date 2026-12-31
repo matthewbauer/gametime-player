@@ -36,11 +36,24 @@
     </head>
     <body>
         <h1>gametime-player</h1>
-        <p>A free, open-source emulator that runs in your browser. Drop a ROM on the page and play: no install, no account, no plugins. It runs Game Boy, Game Boy Advance, NES, SNES, Nintendo 64, Genesis and more than a dozen other systems, using libretro cores compiled to WebAssembly.</p>
+        <p>A free, open-source emulator that runs in your browser.
+        Drop a ROM on the page and play. No install, no account, no
+        plugins needed. It runs Game Boy, Game Boy Advance, NES, SNES,
+        Nintendo 64, Genesis and more than a dozen other systems,
+        using libretro cores compiled to WebAssembly.</p>
         <p><a class="play" href="./">play a game</a></p>
 
         <h2>Try one</h2>
-        <p>No game at hand? <a href="./#https://cdn.jsdelivr.net/gh/gbdev/database@85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/tobutobugirldeluxe/tobudx.gb#Tobu%20Tobu%20Girl%20Deluxe">Tobu Tobu Girl Deluxe</a> is a free, open-source Game Boy platformer by <a href="https://tangramgames.itch.io/tobu-tobu-girl-deluxe">Tangram Games</a> (code under the MIT license, art and music under CC BY 4.0). It's fetched from the <a href="https://hh.gbdev.io">Homebrew Hub</a>'s collection.</p>
+        <p>No game at hand? The start page offers one of these, picked at random. They're free, with their source published by the people who made them:</p>
+        <ul>
+            <li><a href="https://github.com/SimonLarsen/tobutobugirl-dx">Tobu Tobu Girl Deluxe</a> by Tangram Games (Game Boy)</li>
+            <li><a href="https://github.com/pinobatch/libbet">Libbet and the Magic Floor</a> by Damian Yerrick (Game Boy)</li>
+            <li><a href="https://github.com/tbsp/shock-lobster">Shock Lobster</a> by Dave VanEe (Game Boy)</li>
+            <li><a href="https://github.com/AntonioND/ucity">µCity</a> by AntonioND (Game Boy Color)</li>
+            <li><a href="https://github.com/NovaSquirrel/NovaTheSquirrel">Nova the Squirrel</a> by NovaSquirrel (NES)</li>
+            <li><a href="https://github.com/GValiente/butano/tree/master/games/varooom-3d">Varooom 3D</a> by GValiente (GBA)</li>
+        </ul>
+        <p>They aren't kept here: your browser fetches them from the homebrew collections of <a href="https://hh.gbdev.io">gbdev</a>, gbadev and nesdev.</p>
 
         <h2>Systems and file types</h2>
         <table>
@@ -78,7 +91,7 @@
             <tr><td>D-pad</td><td>arrow keys</td></tr>
             <tr><td>Start</td><td>Enter</td></tr>
             <tr><td>Select</td><td>Shift</td></tr>
-            <tr><td>Menu</td><td>Esc or right-click; on a gamepad, Home or hold Select+Start</td></tr>
+            <tr><td>Menu</td><td>Esc or right-click</td></tr>
         </table>
 
         <h2>Mouse and light gun games</h2>
@@ -94,11 +107,8 @@
 
         <h2>Saves</h2>
         <p>There's no save button to remember. The game's own save (what it writes to the cartridge) is stored as soon as it changes, and a snapshot of the whole game is taken every 15 seconds and whenever you pause or switch tabs. Drop the same game again later and it picks up where you left off.</p>
-        <p>From the pause menu you can download a save, load one, or start over. There are two kinds:</p>
-        <ul>
-            <li><strong>In-game save</strong> (<code>.sav</code> or <code>.srm</code>): what the game itself saved, in the usual format, so you can move it to and from other emulators. Save in the game first.</li>
-            <li><strong>Save state</strong> (<code>.state</code>): the exact moment you're at. It only works here.</li>
-        </ul>
+        <p>To play something else, open the pause menu and choose new game. Your place is saved. There's also a full screen button, except on iPhones, which don't allow it.</p>
+        <p>You can also download a save there, or load one. What you get is the game's own save (<code>.sav</code> or <code>.srm</code>) in the usual format, so you can move it to and from other emulators. It has what you last saved in the game, so do that first. Games that don't save give you a save state instead (<code>.state</code>): the exact moment you're at, which only works here.</p>
 
         <h2>Where your games go</h2>
         <p>Nowhere. The game is read and run in your browser, and isn't uploaded anywhere. Saves are kept in the browser's own storage on your device, so clearing your site data clears them too; download a copy if it matters.</p>

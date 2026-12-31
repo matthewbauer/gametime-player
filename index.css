@@ -95,17 +95,78 @@ canvas {
   color: #ddd;
 }
 
-.demo {
-  margin: 0;
-  padding: 0 1.5em;
-  text-wrap: balance;
-  color: #888;
+/* The start screen's outline, now moving, around a row of blocks that jump. It
+   waits a moment, so quick loads don't flash. */
+.loading {
+  display: flex;
+  padding: 1.5em;
+  box-sizing: border-box;
+  animation: appear .3s .15s backwards;
 }
 
-.demo a {
-  display: inline-block;
-  padding: .5em 0; /* easier to tap */
-  color: #ddd;
+.loading .outline rect {
+  stroke: #666;
+  animation: march .8s linear infinite;
+}
+
+.blocks {
+  display: flex;
+  gap: .7em;
+  margin-bottom: 1.6em;
+}
+
+.blocks i {
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 3px;
+  animation: jump 1.1s cubic-bezier(.3, 0, .4, 1) infinite;
+}
+
+/* The SNES's button colours. */
+.blocks i:nth-child(1) { background: #c33a3a; }
+.blocks i:nth-child(2) { background: #c99a12; animation-delay: .12s; }
+.blocks i:nth-child(3) { background: #2f8f4e; animation-delay: .24s; }
+.blocks i:nth-child(4) { background: #3b62b8; animation-delay: .36s; }
+
+.loading-title {
+  min-height: 1.5em; /* so the rest stays put when it turns up */
+  margin: 0 1.5em;
+  overflow-wrap: anywhere;
+}
+
+@keyframes appear {
+  from { opacity: 0; }
+}
+
+/* One dash and one gap of the outline. */
+@keyframes march {
+  to { stroke-dashoffset: -50; }
+}
+
+@keyframes jump {
+  0%, 55%, 100% { transform: none; }
+  25% { transform: translateY(-1.5em) rotate(90deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading .outline rect, .blocks i {
+    animation: none;
+  }
+}
+
+/* Wording for how you'd open a game: by dragging it here, or not. */
+.with-touch {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .with-mouse {
+    display: none;
+  }
+
+  .with-touch {
+    display: inline;
+  }
 }
 
 /* The dashed outline is SVG because CSS dashes can't be made longer. The
@@ -132,18 +193,18 @@ canvas {
   stroke: #888;
 }
 
-.formats {
+.links {
   font-size: .8em;
   color: #888;
 }
 
-.formats a {
+.links a {
   color: inherit;
 }
 
-/* Below the drop zone: the source link in the middle, the ? on the right
-   edge. The ? shows its tooltip on hover, or on tap (focus) where there's no
-   hover. */
+/* Below the drop zone: a free game to try in the middle, the ? on the right
+   edge. The ? opens the about page, and shows a tooltip where there's a mouse to
+   hover with. (On a touch screen that would take the first tap.) */
 .footer {
   position: relative;
   margin-top: .75em;
@@ -155,7 +216,23 @@ canvas {
   line-height: 1.8em;
 }
 
+.demo {
+  padding: 0 2.5em; /* clear of the ? */
+  color: #888;
+  font-size: .9em;
+  text-wrap: balance;
+}
+
+.demo a {
+  display: inline-block; /* wraps as a whole */
+  color: #ddd;
+}
+
 .help {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   position: absolute;
   right: 0;
   top: 50%;
@@ -164,10 +241,23 @@ canvas {
   height: 1.8em;
   padding: 0;
   border-radius: 50%;
-  border-color: #333;
+  border: 1px solid #333;
   color: #888;
   font-size: .9em;
   line-height: 1;
+  text-decoration: none;
+}
+
+.help:hover, .help:focus-visible {
+  border-color: #888;
+  outline: none;
+}
+
+/* Easier to tap than it looks. */
+.help::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
 }
 
 .help-text {
@@ -188,11 +278,28 @@ canvas {
   transition: opacity .15s, visibility .15s;
 }
 
-.help:hover + .help-text,
-.help:focus + .help-text,
-.help-text:hover {
+.help:focus-visible + .help-text,
+.help-text:focus-within {
   opacity: 1;
   visibility: visible;
+}
+
+@media (hover: hover) {
+  .help:hover + .help-text,
+  .help-text:hover {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+
+/* Bridges the gap to the ?, so the pointer can get to the links. */
+.help-text::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 1em;
 }
 
 #clear-save button {
@@ -210,11 +317,30 @@ canvas {
 
 .menu {
   background: rgba(0, 0, 0, .75);
+  overflow-y: auto; /* with the controls open, it can be taller than a phone on its side */
+  align-items: safe center;
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }
 
+/* A question takes the place of the menu's buttons, which keep their room so the
+   title above doesn't move. */
+.menu-parts {
+  display: grid;
+  justify-items: center;
+  align-items: start;
+}
+
+.menu-parts > * {
+  grid-area: 1 / 1;
+}
+
+.behind {
+  visibility: hidden;
+}
+
 .options {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -283,46 +409,115 @@ canvas {
   text-underline-offset: .25em;
 }
 
-.text.danger {
+/* The menu: resume in the middle of a grid, and around it an icon over a word for
+   each of the rest. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 6.6em);
+  align-items: center;
+  gap: .15em;
+}
+
+.tile {
+  border: none;
+  padding: .5em 0;
+  color: #aaa;
+}
+
+.tile svg {
+  display: block;
+  width: 1.7em;
+  height: 1.7em;
+  margin: 0 auto .4em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tile span {
+  font-size: .8em;
+}
+
+.tile:hover, .tile:focus-visible, .menu.navigating .tile:focus,
+.tile[aria-expanded="true"] {
+  color: #fff;
+}
+
+.tile:focus-visible, .menu.navigating .tile:focus {
+  background: rgba(255, 255, 255, .1);
+}
+
+.tile.danger {
   color: #b86b6b;
 }
 
-.text.danger:hover, .text.danger:focus-visible {
+.tile.danger:hover, .tile.danger:focus-visible, .menu.navigating .tile.danger:focus {
   color: #e08a8a;
 }
 
-.text.small {
-  font-size: .8em;
-  color: #888;
+/* These keep their corners when there's no button before them. */
+#eject, #delete-save {
+  grid-column: 3;
 }
 
-.group {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  column-gap: .6em;
+/* The controls are all keys, so leave them out until there's a keyboard. */
+@media (hover: none) and (pointer: coarse) {
+  body:not(.has-keys) #show-controls {
+    display: none;
+  }
 }
 
-/* A dot between the items in a group. inline-block keeps the underline off it. */
-.group > button:not(:first-child)::before {
-  content: '\00b7';
-  display: inline-block;
-  margin-right: .6em;
-  color: #777;
+.tile.play {
+  padding: .2em 0;
+  color: #ddd;
 }
 
-#show-controls::after {
-  content: ' \25b8';
+.tile.play svg {
+  box-sizing: border-box;
+  width: 4em;
+  height: 4em;
+  padding: .9em;
+  border-radius: 50%;
+  background: #ddd;
+  fill: #111;
+  stroke: #111;
+  margin-bottom: .25em;
 }
 
-#show-controls[aria-expanded="true"]::after {
-  content: ' \25be';
+.tile.play:hover svg, .tile.play:focus-visible svg, .menu.navigating .tile.play:focus svg {
+  background: #fff;
 }
 
+.tile.play:focus-visible, .menu.navigating .tile.play:focus {
+  background: none;
+}
+
+.tile.play:focus-visible svg, .menu.navigating .tile.play:focus svg {
+  outline: 2px solid #888;
+  outline-offset: 3px;
+}
+
+/* The speaker has waves, or a cross when it's off (pressed is muted). */
+#mute[aria-pressed="true"] .on, #mute[aria-pressed="false"] .off,
+#fullscreen[aria-pressed="true"] .off, #fullscreen[aria-pressed="false"] .on {
+  display: none;
+}
+
+/* Hangs below the menu rather than being part of it, so that opening it doesn't
+   move everything else. */
 .controls {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(28em, 100vw - 1em);
+  table-layout: fixed; /* halves, so they meet in the middle */
+  padding: .9em 0 .1em;
   font-size: .8em;
   color: #888;
-  border-spacing: 1em .2em;
+  border-spacing: .9em .32em;
   text-align: left;
 }
 
@@ -332,7 +527,65 @@ canvas {
   white-space: nowrap;
 }
 
+/* Pictures of buttons, and of keys, with a thicker bottom edge. */
+.pad-key, .key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 1.8em;
+  min-width: 1.8em;
+  vertical-align: middle;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.pad-key {
+  border-radius: 1em;
+  background: #666;
+  color: #fff;
+}
+
+.pad-key.pill {
+  height: 1.7em;
+  padding: 0 .8em;
+  font-size: .85em;
+}
+
+.pad-key.shoulder {
+  height: 1.45em;
+  min-width: 2.6em;
+  border-radius: .9em .9em .3em .3em;
+}
+
+/* The word is still there for screen readers. */
+.pad-key.cross {
+  overflow: hidden;
+  width: 1.8em;
+  border-radius: 0;
+  background: #888;
+  clip-path: polygon(33% 0, 67% 0, 67% 33%, 100% 33%, 100% 67%, 67% 67%, 67% 100%, 33% 100%, 33% 67%, 0 67%, 0 33%, 33% 33%);
+  color: transparent;
+}
+
+.key {
+  padding: 0 .5em;
+  border: 1px solid #666;
+  border-bottom-width: 3px;
+  border-radius: 5px;
+  background: #242424;
+  color: #ddd;
+}
+
+#confirm h2 {
+  margin: 0;
+  font-size: 1.25em;
+  font-weight: 500;
+}
+
 #confirm p {
+  max-width: 20em;
+  text-wrap: balance;
   margin: 0 0 .3em;
   color: #bbb;
 }

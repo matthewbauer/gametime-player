@@ -10,6 +10,7 @@ export const helpers = `
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const $ = (id) => document.getElementById(id)
 const vis = (id) => !$(id).classList.contains('hidden')
+const asking = () => $('options').classList.contains('behind')
 const menuOpen = () => vis('menu') && !$('menu').classList.contains('closing')
 const fixture = async (name) => new Uint8Array(await (await fetch('/fixtures/' + name)).arrayBuffer())
 const storage = async () => (await import('./vendor/localforage.js')).default
@@ -21,7 +22,7 @@ async function snapshotState (snapshot) {
 }
 const md5Of = async (data) => (await import('./vendor/spark-md5.js')).default.ArrayBuffer.hash(data)
 async function ready () {
-  for (let i = 0; i < 100 && !$('formats').textContent; i++) await sleep(100)
+  for (let i = 0; i < 100 && $('draghint').classList.contains('hidden'); i++) await sleep(100)
 }
 function drop (data, name) {
   const files = new DataTransfer()
@@ -160,11 +161,10 @@ tests.push({
     const help = $('help-text')
     const hiddenAtFirst = getComputedStyle(help).visibility === 'hidden'
     $('help').focus()
-    await sleep(250)
+    for (let i = 0; i < 40 && getComputedStyle(help).opacity !== '1'; i++) await sleep(50) // it fades in
     const shownOnFocus = getComputedStyle(help).visibility === 'visible'
-    $('help').click()
     help.click()
-    for (const id of ['about', 'sources']) {
+    for (const id of ['help', 'about', 'sources']) {
       $(id).addEventListener('click', (event) => event.preventDefault(), { once: true })
       $(id).click()
     }
@@ -173,20 +173,216 @@ tests.push({
     // certificates, Visual Basic, DICOM), so the app doesn't turn up under
     // "Open with" for those. The fake and gone types only exist in this test's
     // settings.
+    const { extensions: cores } = await fetch('settings.json').then((response) => response.json())
+    const extensions = Object.keys(cores).map((ext) => '.' + ext)
+    const about = await fetch($('about').href)
+    const aboutText = await about.text()
     const notHandled = ['.zip', '.7z', '.tar', '.gz', '.tgz', '.xz', '.txz', '.md', '.crt', '.vb', '.dcm']
     const manifest = await fetch(document.querySelector('link[rel=manifest]').href).then((response) => response.json())
     const handled = manifest.file_handlers.flatMap((handler) => Object.values(handler.accept).flat()).sort()
-    const listed = $('formats').textContent.split(' ').filter((ext) => !/^\.(fake|gone)/.test(ext) && !notHandled.includes(ext)).sort()
+    const listed = extensions.filter((ext) => !/^\.(fake|gone)/.test(ext) && !notHandled.includes(ext)).sort()
     return {
       'manifest opens every file type': JSON.stringify(handled) === JSON.stringify(listed),
-      'file types listed': /\.gb\b/.test($('formats').textContent) && /\.7z\b/.test($('formats').textContent) && /\.xz\b/.test($('formats').textContent),
+      'the about page lists every file type': extensions.filter((ext) => !/^\.(fake|gone)/.test(ext) && !new RegExp('[ >]\\' + ext + '[ <]').test(aboutText)).join(' ') || true,
+      'the ? opens the about page': $('help').href === $('about').href,
       'help shows on focus': hiddenAtFirst && shownOnFocus,
       'help, about and source links leave the file picker alone': !pickerOpened,
       'SOURCES.txt is there': (await fetch($('sources').href)).ok,
-      'about page is there': (await fetch($('about').href)).ok
+      'about page is there': about.ok
     }
   }
 })
+
+for (const [size, window, room] of [['a big window', { width: 1000, height: 700 }, true], ['a small window', { width: 800, height: 400 }, false]]) {
+  tests.push({
+    name: `controls in ${size}`,
+    window,
+    args: { room },
+    async run ({ room }) {
+      await ready()
+      globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
+      drop(new Uint8Array([1, 2, 3]), 'game.fake'); await sleep(1000)
+      const open = async () => {
+        $('menu-button').click(); await sleep(300)
+        await Promise.all(document.getAnimations().map((animation) => animation.finished)) // it slides in
+      }
+      await open()
+      const top = () => $('game-title').getBoundingClientRect().top
+      const bottom = () => $('controls').getBoundingClientRect().bottom
+      const log = {}
+      if (room) {
+        const start = top()
+        log['they show by themselves, all on the screen'] = vis('controls') && start >= 0 && bottom() <= innerHeight
+        log['the two are centred together'] = Math.abs(start - (innerHeight - bottom())) <= 40
+        $('show-controls').click()
+        log['closing them moves nothing'] = !vis('controls') && top() === start
+        $('resume').click(); await sleep(300)
+        await open()
+        log['and they stay closed'] = !vis('controls') && top() === start
+        $('show-controls').click()
+        log['until opened again'] = vis('controls') && top() === start
+      } else {
+        log['they wait to be asked, and the menu fits'] = !vis('controls') && top() >= 0 && $('menu').scrollHeight <= innerHeight
+        $('show-controls').click(); await sleep(1000)
+        log['then scroll into view'] = vis('controls') && bottom() <= innerHeight + 1
+        $('menu').scrollTo({ top: 0, behavior: 'instant' })
+        log['and back to the top'] = top() >= 0
+      }
+      return log
+    }
+  })
+}
+
+tests.push({
+  name: 'controls on a phone (fake core)',
+  touch: { width: 390, height: 664 },
+  async run () {
+    await ready()
+    globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
+    drop(new Uint8Array([1, 2, 3]), 'game.fake'); await sleep(1000)
+    $('menu-button').click(); await sleep(400)
+    const there = () => $('show-controls').checkVisibility()
+    const log = { 'no controls without a keyboard': !there() && !vis('controls') }
+    const [left, right] = [$('reset'), $('delete-save')].map((el) => centre(el)[0])
+    log['the bottom corners stay put'] = Math.abs(left + right - innerWidth) <= 1
+    $('resume').click(); await sleep(300)
+    key('keydown', 'a', 65); key('keyup', 'a', 65)
+    $('menu-button').click(); await sleep(400)
+    log['they are there once a key is pressed'] = there()
+    return log
+  }
+})
+
+tests.push({
+  name: 'full screen (fake core)',
+  async run () {
+    await ready()
+    // Needs a real click, so pretend.
+    let full = null
+    let refuse = false
+    Object.defineProperty(document, 'fullscreenElement', { get: () => full })
+    const set = (el) => { full = el; document.dispatchEvent(new Event('fullscreenchange')) }
+    Element.prototype.requestFullscreen = async function () { if (refuse) throw new TypeError('no'); set(this) }
+    document.exitFullscreen = async () => set(null)
+    globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
+    const log = { 'offered only where it works': vis('fullscreen') === document.fullscreenEnabled }
+    $('fullscreen').classList.remove('hidden')
+    drop(new Uint8Array([1, 2, 3]), 'game.fake'); await sleep(1000)
+    const open = async () => { $('menu-button').click(); await sleep(300) }
+    await open()
+    const at = (id) => centre($(id))
+    const grid = () => [['mute', 'fullscreen', 'eject'], ['save', 'resume', 'load'], ['reset', 'show-controls', 'delete-save']]
+    const spread = (ns) => Math.max(...ns) - Math.min(...ns)
+    log['a grid of three by three, with resume in the middle'] = grid().every((row, y) => spread(row.map((id) => $(id).querySelector('svg').getBoundingClientRect()).map((box) => box.top + box.height / 2)) <= (y === 1 ? 8 : 1)) &&
+      [0, 1, 2].every((x) => spread(grid().map((row) => at(row[x])[0])) <= 1) && Math.abs(at('resume')[0] - innerWidth / 2) <= 1
+    const corners = () => ['mute', 'eject', 'save'].map((id) => at(id).join()).join()
+    const before = corners()
+    $('fullscreen').classList.add('hidden')
+    log['the rest stays put without it'] = corners() === before
+    $('fullscreen').classList.remove('hidden')
+    key('keydown', 'ArrowUp', 38)
+    log['up goes to it'] = document.activeElement === $('fullscreen')
+
+    refuse = true
+    $('fullscreen').click(); await sleep(100)
+    log['refused: says so, menu stays'] = menuOpen() && vis('toast')
+    refuse = false
+    $('fullscreen').click(); await sleep(400)
+    log['fills the screen and carries on playing'] = full === document.documentElement && !menuOpen() && await running()
+    set(null) // what the browser does on Esc
+    key('keydown', 'Escape', 27); await sleep(100)
+    log['Esc leaves it and opens the menu, once'] = menuOpen() && $('fullscreen').getAttribute('aria-pressed') === 'false'
+    $('fullscreen').click(); await sleep(400)
+    await open()
+    $('fullscreen').click(); await sleep(400)
+    log['the button leaves it too, and carries on'] = full === null && !menuOpen() && await running()
+    await open()
+    $('fullscreen').click(); await sleep(400)
+    await open()
+    $('eject').click(); $('confirm-yes').click(); await sleep(500)
+    log['new game leaves it'] = full === null && vis('draghint') && !menuOpen()
+    return log
+  }
+})
+
+tests.push({
+  name: 'keys on the start screen and F for full screen (fake core)',
+  async run () {
+    await ready()
+    let full = null
+    Object.defineProperty(document, 'fullscreenElement', { get: () => full })
+    const set = (el) => { full = el; document.dispatchEvent(new Event('fullscreenchange')) }
+    Element.prototype.requestFullscreen = async function () { set(this) }
+    document.exitFullscreen = async () => set(null)
+    let picked = 0
+    HTMLInputElement.prototype.click = () => { picked++ }
+    globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
+    const realFetch = window.fetch
+    window.fetch = (url, ...rest) => /^https:/.test(url) ? Promise.resolve(new Response(new Uint8Array([1, 2, 3]))) : realFetch(url, ...rest)
+    const log = {}
+    key('keydown', 'Enter', 13)
+    log['Enter opens the file picker'] = picked === 1
+    $('demo').setAttribute('href', '#https://example.com/a.fake#Free%20One')
+    for (const letter of 'abcdefghi') key('keydown', letter, 0)
+    await sleep(100)
+    log['nine keys do nothing'] = vis('draghint') && full === null
+    key('keydown', 'j', 0); await sleep(1200)
+    log['the tenth plays the free game'] = await running() && picked === 1
+    key('keydown', 'f', 70); await sleep(200)
+    log['F fills the screen'] = full !== null && await running()
+    key('keydown', 'f', 70); await sleep(200)
+    log['and leaves it, without the menu'] = full === null && !menuOpen() && await running()
+    key('keydown', 'Escape', 27); await sleep(300)
+    $('eject').click(); $('confirm-yes').click(); await sleep(500)
+    drop(new Uint8Array([6, 4]), 'g.fake64'); await sleep(1200)
+    key('keydown', 'f', 70); await sleep(200)
+    log['but not where F is a button (N64)'] = await running() && full === null
+    return log
+  }
+})
+
+tests.push({
+  name: 'new game (fake core)',
+  async run () {
+    await ready()
+    globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
+    const log = {}
+    history.replaceState(null, '', '#https://example.com/game.fake')
+    drop(new Uint8Array([1, 2, 3]), 'one.fake'); await sleep(1000)
+    key('keydown', 'Escape', 27); await sleep(300)
+    $('eject').click()
+    log['asks first'] = vis('confirm') && /Choose another game/.test($('confirm-question').textContent) && document.querySelectorAll('canvas').length === 1
+    $('confirm-no').click()
+    log['cancel goes back to the menu'] = !asking() && menuOpen() && document.activeElement === $('eject')
+    // Lose the snapshot from opening the menu, to see that leaving writes one.
+    const lf = await storage()
+    const md5 = await md5Of(new Uint8Array([1, 2, 3]).buffer)
+    await lf.removeItem(md5)
+    $('eject').click(); $('confirm-yes').click(); await sleep(500)
+    log['back at the start, with nothing running'] = vis('draghint') && !vis('menu') && !document.querySelector('canvas') && !(await running())
+    log['the link is gone from the address'] = location.hash === ''
+    const saved = await lf.getItem(md5)
+    log['the game was saved on the way out'] = saved !== null && (await snapshotState(saved)).join() === '9,9,9'
+    drop(new Uint8Array([4, 5]), 'two.fake'); await sleep(1000)
+    log['another game plays'] = await running() && document.querySelectorAll('canvas').length === 1
+    return log
+  }
+})
+
+for (const [device, touch] of [['computer', undefined], ['phone', { width: 390, height: 664 }]]) {
+  tests.push({
+    name: `start screen wording (${device})`,
+    touch,
+    args: { phone: Boolean(touch) },
+    async run ({ phone }) {
+      await ready()
+      return {
+        'says how to open a game': $('draghint').querySelector('h1').innerText === (phone ? 'tap to choose a game' : 'drag a game here to play'),
+        'the text fits': [...document.querySelectorAll('.dropzone > :not(svg)')].every((el) => el.scrollWidth <= innerWidth)
+      }
+    }
+  })
+}
 
 tests.push({
   name: 'links to games (fake core)',
@@ -199,7 +395,7 @@ tests.push({
     window.fetch = function (url, ...rest) {
       if (!/^https:/.test(url)) return realFetch.call(this, url, ...rest)
       fetched.push(url)
-      return /missing/.test(url) ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(new Response(new Uint8Array([1, 2, 3])))
+      return /missing|jsdelivr/.test(url) ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(new Response(new Uint8Array([1, 2, 3])))
     }
     let pickerOpened = false
     HTMLInputElement.prototype.click = () => { pickerOpened = true }
@@ -212,13 +408,24 @@ tests.push({
     $('try-another').click(); await sleep(100)
     log['and going back clears the link'] = location.hash === '' && vis('draghint')
 
-    const demo = $('demo').getAttribute('href')
-    $('demo').setAttribute('href', demo.replace('.gb#', '.fake#')) // for the fake core
+    const settings = await realFetch('settings.json').then((response) => response.json())
+    log['the free games are pinned and playable'] = settings.freeGames.every(({ title, url }) =>
+      /^https:\/\/(cdn\.jsdelivr\.net\/gh\/[\w-]+\/[\w-]+@|raw\.githubusercontent\.com\/[\w-]+\/[\w-]+\/)[0-9a-f]{40}\//.test(url) &&
+      settings.extensions[url.split('.').pop()] && !title.includes('#'))
+    const offered = settings.freeGames.find(({ title }) => title === $('demo').textContent)
+    log['one is offered'] = offered && $('demo').getAttribute('href') === '#' + offered.url + '#' + encodeURIComponent(offered.title)
+    const seen = new Set()
+    for (let i = 0; i < 60; i++) { $('try-another').click(); seen.add($('demo').textContent) }
+    log['all of them turn up'] = seen.size === settings.freeGames.length
+    // One on jsDelivr, which is down in this test; and for the fake core.
+    $('demo').setAttribute('href', '#https://cdn.jsdelivr.net/gh/some/games@1234/a/b.fake#Nice%20Title')
+    fetched.length = 0
     $('demo').click(); await sleep(1500)
     key('keydown', 'Escape', 27); await sleep(200)
     log['the demo link plays'] = document.querySelectorAll('canvas').length === 1 && !vis('draghint') && !vis('error')
-    log['from its pinned address'] = /^https:\/\/cdn\.jsdelivr\.net\/gh\/gbdev\/database@[0-9a-f]{40}\/[^#]*\.fake$/.test(fetched[1])
-    log['under its own title'] = $('game-title').textContent === 'Tobu Tobu Girl Deluxe'
+    log['from GitHub when jsDelivr is down'] = fetched.join(' ') === 'https://cdn.jsdelivr.net/gh/some/games@1234/a/b.fake https://raw.githubusercontent.com/some/games/1234/a/b.fake'
+    log['under its own title'] = $('game-title').textContent === 'Nice Title'
+    log['loading said its name'] = $('loading-title').textContent === 'Nice Title' && !vis('loading')
     log['without opening the file picker'] = !pickerOpened
     location.hash = '#https://example.com/other.fake'; await sleep(300)
     log['a link while playing is ignored'] = fetched.length === 2
@@ -278,7 +485,7 @@ tests.push({
     $('resume').click(); await sleep(250)
 
     $('menu-button').click(); $('reset').click(); await sleep(50)
-    check('reset asks first', st.resets === 0 && vis('confirm') && /Restart the game/.test($('confirm-text').textContent))
+    check('reset asks first', st.resets === 0 && vis('confirm') && /Restart the game/.test($('confirm-question').textContent))
     $('confirm-yes').click(); await sleep(250)
     check('reset', st.resets === 1 && await running())
 
@@ -297,6 +504,7 @@ tests.push({
     check('the snapshot is stored gzipped', saved && saved.gzip === true && saved.state[0] === 0x1F && saved.state[1] === 0x8B)
     const anchors = document.querySelectorAll('a').length
     $('save').click(); await sleep(50)
+    check('a game that does not save gives a save state', /save state/.test($('toast').textContent) && !vis('confirm'))
     check('download save leaves no stray links', document.querySelectorAll('a').length === anchors)
     $('resume').click(); await sleep(250)
 
@@ -339,17 +547,32 @@ tests.push({
     log['title is the file name'] = $('game-title').textContent === 'Some Game (USA)'
     log['resume focused'] = document.activeElement === $('resume')
     log['delete option shown once there is a save'] = vis('delete-save')
-    key('keydown', 'ArrowDown', 40)
-    const first = document.activeElement.id
-    key('keydown', 'ArrowDown', 40)
-    log['arrow keys move through the menu'] = first === 'reset' && document.activeElement.id === 'mute'
+    const went = ['Down', 'Left', 'Up', 'Up', 'Right', 'Right', 'Down', 'Down', 'Left', 'Up'].map((way) => {
+      key('keydown', 'Arrow' + way, 0)
+      return document.activeElement.id
+    })
+    log['arrow keys move around the grid'] = went.join(' ') === 'show-controls reset save mute fullscreen eject load delete-save show-controls resume' || went.join(' ')
+    const drawn = () => ['on', 'off'].filter((part) => $('mute').querySelector('.' + part).checkVisibility()).join()
+    const before = drawn() + $('mute').textContent
+    $('mute').click()
+    log['sound shows whether it is on'] = before === 'onsound on' && drawn() + $('mute').textContent === 'offsound off'
+    $('mute').click()
+    const places = () => ['game-title', 'resume', 'mute', 'show-controls'].map((id) => $(id).getBoundingClientRect().top).join()
+    if (vis('controls')) $('show-controls').click()
+    const closed = places()
     $('show-controls').click()
+    log['nothing moves when the controls open'] = places() === closed
+    const [, meet] = [...$('controls').rows[0].cells].map((cell) => cell.getBoundingClientRect().left)
+    log['their two halves meet in the middle'] = Math.abs(meet - innerWidth / 2) <= 10
     log['controls expand'] = vis('controls') && $('show-controls').getAttribute('aria-expanded') === 'true'
 
+    const title = () => ['.title', '.subtitle'].map((part) => document.querySelector('#menu ' + part).getBoundingClientRect().top).join()
+    const before2 = title()
     $('delete-save').click(); await sleep(50)
-    log['start over asks, cancel focused'] = vis('confirm') && /Start over/.test($('confirm-text').textContent) && $('confirm-yes').classList.contains('destructive') && document.activeElement.id === 'confirm-no'
+    log['the title stays put while it asks'] = title() === before2 && !$('mute').checkVisibility({ visibilityProperty: true })
+    log['start over asks, cancel focused'] = vis('confirm') && /Start over/.test($('confirm-question').textContent) && $('confirm-yes').classList.contains('destructive') && document.activeElement.id === 'confirm-no'
     key('keydown', 'Escape', 27); await sleep(50)
-    log['Esc backs out of the question'] = vis('options') && !vis('confirm') && document.activeElement.id === 'delete-save' && menuOpen()
+    log['Esc backs out of the question'] = !asking() && !vis('confirm') && document.activeElement.id === 'delete-save' && menuOpen()
     key('keydown', 'Escape', 27); await sleep(300)
     log['Esc closes the menu'] = !menuOpen()
 
@@ -358,11 +581,11 @@ tests.push({
     await tap(13)
     const down = document.activeElement.id
     await stick(-1)
-    log['D-pad and stick move'] = down === 'reset' && document.activeElement.id === 'resume'
-    await tap(13); await tap(0); await sleep(50)
+    log['D-pad and stick move'] = down === 'show-controls' && document.activeElement.id === 'resume'
+    await tap(13); await tap(14); await tap(0); await sleep(50)
     log['A chooses (reset asks)'] = vis('confirm')
     await tap(1); await sleep(50)
-    log['B backs out'] = vis('options') && menuOpen() && st.resets === 0
+    log['B backs out'] = !asking() && menuOpen() && st.resets === 0
     await tap(1); await sleep(250)
     log['B again resumes'] = !menuOpen()
 
@@ -406,7 +629,9 @@ tests.push({
       'X Y Z keys -> libretro L X R': [await pressed('x', 88), await pressed('y', 89), await pressed('z', 90)].join(' ') === '10 9 11'
     }
     key('keydown', 'Escape', 27); await sleep(200)
-    log['Genesis labels'] = [...$('controls').rows].map((row) => row.cells[0].textContent).join(' | ') === 'A B C | X Y Z | D-pad | Start | Mode | Menu'
+    const keysOf = (row) => [...row.cells[1].querySelectorAll('.key')].map((el) => el.textContent).join('')
+    log['drawn as buttons and keys'] = [...$('controls').rows].map(keysOf).join(' ') === 'ABC XYZ \u2190\u2191\u2193\u2192 Enter Shift' && $('controls').rows[0].querySelectorAll('.pad-key').length === 3 || [...$('controls').rows].map(keysOf).join(' ')
+    log['Genesis labels'] = [...$('controls').rows].map((row) => row.cells[0].textContent).join(' | ') === 'A B C | X Y Z | D-pad | Start | Mode'
     return log
   }
 })
@@ -558,14 +783,10 @@ tests.push({
       $('menu-button').click(); await sleep(400)
       const checks = { 'asks the browser to keep the saves': persisted === 1 }
       $('save').click()
-      checks['download save offers both kinds'] = vis('confirm') && vis('confirm-other') && downloads.length === 0
-      $('confirm-yes').click()
       const saved = new Uint8Array(await downloads[0].blob.arrayBuffer())
-      checks['the in-game save is the plain memory, named like the game'] = downloads[0].name === 'My Game (USA).sav' && saved.length === 8192
-      checks['then the menu is back'] = vis('options') && !vis('confirm')
-      $('save').click(); $('confirm-other').click()
-      const state = new Uint8Array(await downloads[1].blob.arrayBuffer())
-      checks['the save state is separate'] = downloads[1].name === 'My Game (USA).gambatte.state' && state.length > 8192
+      checks['download save gives the plain memory, named like the game'] = downloads.length === 1 && downloads[0].name === 'My Game (USA).sav' && saved.length === 8192
+      checks['and says what it is, without asking'] = /in-game save/.test($('toast').textContent) && !asking() && !vis('confirm')
+      const state = await snapshotState(await (await storage()).getItem(md5))
 
       await choose(new Uint8Array(100), 'junk.sav')
       checks['a file that is neither is refused'] = vis('menu') && !vis('confirm') && vis('toast')
@@ -573,11 +794,10 @@ tests.push({
       const other = new Uint8Array(8192 + 48).fill(7)
       other[0] = 41
       await choose(other, 'other.sav')
-      checks['loading an in-game save asks first'] = vis('confirm') && !vis('confirm-other')
-      $('confirm-yes').click(); await sleep(2500)
+      await sleep(2500)
       const lf = await storage()
       const battery = await lf.getItem(md5 + '.battery')
-      checks['and the game starts from it'] = battery.sram[0] === 42 && battery.sram[1] === 7 && battery.sram.length === 8192 && !vis('menu') && document.querySelectorAll('canvas').length === 1
+      checks['the game starts from a loaded save'] = battery.sram[0] === 42 && battery.sram[1] === 7 && battery.sram.length === 8192 && !vis('menu') && document.querySelectorAll('canvas').length === 1
       checks['keeping the old snapshot'] = (await lf.getItem(md5 + '.old')) !== null
       $('menu-button').click(); await sleep(400)
       await choose(state, 'old-style-name.sav'); await sleep(200)

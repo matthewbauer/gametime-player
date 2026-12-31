@@ -39,28 +39,53 @@ const playing = () => game && hidden(errorScreen)
 
 const ARCHIVES = ['zip', '7z', 'tar', 'gz', 'tgz', 'xz', 'txz']
 
-$('formats').textContent = Object.keys(settings.extensions).concat(ARCHIVES).map((ext) => '.' + ext).join(' ')
+const FORMATS = Object.keys(settings.extensions).concat(ARCHIVES).map((ext) => '.' + ext).join(' ')
 
-// Some cores need their own key map and labels (settings.controls). Genesis
-// Plus GX, for one, reads Genesis A, B and C from the libretro Y, B and A
-// buttons, so its A key has to press libretro Y.
-const defaultControls = $('controls').innerHTML
-
+// Cores can have their own key map, list of controls and button colours
+// (settings.controls). Genesis Plus GX, for one, reads Genesis A, B and C from
+// the libretro Y, B and A buttons, so its A key has to press libretro Y.
 function setControls (core, extension) {
   const controls = settings.controls[core] || {}
-  const labels = controls.labels && (controls.labels[extension] || controls.labels.default)
+  const labels = controls.labels || settings.controls.default.labels
   const table = $('controls')
-  if (labels) {
-    table.textContent = ''
-    for (const [button, key] of labels.concat([['Menu', 'Esc or right-click; on a gamepad, Home or hold Select+Start']])) {
-      const row = table.insertRow()
-      row.insertCell().textContent = button
-      row.insertCell().textContent = key
-    }
-  } else {
-    table.innerHTML = defaultControls
+  table.textContent = ''
+  for (const [button, key] of labels[extension] || labels.default) {
+    const row = table.insertRow()
+    drawButtons(row.insertCell(), button, controls.colors)
+    drawKeys(row.insertCell(), key)
   }
   return { ...settings.keys, ...controls.keys }
+}
+
+// Puts each word in `cell` as a small picture of a button or key.
+function draw (cell, words, className) {
+  words.forEach(function (word, i) {
+    if (i > 0) cell.append(' ')
+    const el = document.createElement('span')
+    el.className = className
+    el.textContent = word
+    cell.append(el)
+  })
+}
+
+const isLetters = (words) => words.every((word) => word.length === 1)
+
+// "A B" are two round buttons; anything we have no picture for stays as text.
+function drawButtons (cell, label, colors = {}) {
+  const words = label.split(' ')
+  if (label === 'L R') draw(cell, words, 'pad-key shoulder')
+  else if (isLetters(words)) draw(cell, words, 'pad-key')
+  else if (['Start', 'Select', 'Pause', 'Mode'].includes(label)) draw(cell, words, 'pad-key pill')
+  else if (label === 'D-pad') draw(cell, [label], 'pad-key cross')
+  else cell.textContent = label
+  for (const el of cell.children) if (colors[el.textContent]) el.style.background = colors[el.textContent]
+}
+
+function drawKeys (cell, label) {
+  const words = label.replace(/ keys?$/, '').split(' ')
+  if (label === 'arrow keys') draw(cell, ['\u2190', '\u2191', '\u2193', '\u2192'], 'key')
+  else if (isLetters(words) || ['Enter', 'Shift'].includes(label)) draw(cell, words, 'key')
+  else cell.textContent = label
 }
 
 // Game loading
@@ -218,6 +243,7 @@ async function play (rom, extension, title) {
   const md5 = SparkMD5.ArrayBuffer.hash(rom)
   lastGame = { rom, extension, md5, title }
   const headerTitle = romTitle(name, new Uint8Array(rom))
+  $('loading-title').textContent = tidyTitle(headerTitle || title)
   const overlayPath = settings.overlays[name]
   const [createCore, snapshot, battery, layouts] = await Promise.all([
     import(`./vendor/cores/${name}.js`).then((module) => module.default, function (e) {
@@ -288,7 +314,7 @@ const titleOf = (filename) => filename.split(/[\\/]/).pop().replace(/\.[^.]*$/, 
 
 function playOrFail (rom, extension, title) {
   if (!rom) {
-    showError("That file doesn't look like a game I can play. Supported: " + $('formats').textContent)
+    showError("That file doesn't look like a game I can play. Supported: " + FORMATS)
     return
   }
   return play(rom, extension, title).catch(function (e) {
@@ -437,6 +463,7 @@ function loadData (filename, buffer) {
 
 function load (file) {
   if (!(file instanceof Blob)) return
+  $('loading-title').textContent = tidyTitle(titleOf(file.name))
   hide(draghint)
   show(loading)
   const reader = new FileReader()
@@ -445,14 +472,25 @@ function load (file) {
   reader.readAsArrayBuffer(file)
 }
 
+async function fetchGame (url) {
+  try {
+    const response = await fetch(url)
+    if (!response.ok) throw new Error(response.status + ' ' + response.statusText)
+    return await response.arrayBuffer()
+  } catch (e) {
+    // jsDelivr serves files from GitHub, so if it can't, GitHub may.
+    const onGitHub = url.match(/^https:\/\/cdn\.jsdelivr\.net\/gh\/([^/]+\/[^/@]+)@([^/]+)\/(.+)$/)
+    if (!onGitHub) throw e
+    const [, repo, version, path] = onGitHub
+    return fetchGame(`https://raw.githubusercontent.com/${repo}/${version}/${path}`)
+  }
+}
+
 function loadFromUrl (url, filename) {
+  $('loading-title').textContent = tidyTitle(titleOf(filename))
   hide(draghint)
   show(loading)
-  fetch(url)
-    .then(function (response) {
-      if (!response.ok) throw new Error(response.status + ' ' + response.statusText)
-      return response.arrayBuffer()
-    })
+  fetchGame(url)
     .then((buffer) => loadData(filename, new Uint8Array(buffer)))
     .catch(function (e) {
       console.error(e)
@@ -471,6 +509,19 @@ function decode (text) {
     return text // a stray %
   }
 }
+
+// The start screen offers one of the free games in settings.json, a different one
+// each time you come back to it.
+function offerFreeGame () {
+  const link = $('demo')
+  const others = settings.freeGames.filter(({ title }) => title !== link.textContent)
+  if (!others.length) return
+  const { title, url } = others[Math.floor(Math.random() * others.length)]
+  link.textContent = title
+  link.href = '#' + url + '#' + encodeURIComponent(title)
+}
+
+offerFreeGame()
 
 function loadFromHash () {
   const [url, title] = location.hash.slice(1).split('#')
@@ -521,6 +572,7 @@ function onkey (event) {
 }
 
 window.addEventListener('keydown', onkey)
+window.addEventListener('keydown', () => document.body.classList.add('has-keys'), { once: true })
 window.addEventListener('keyup', onkey)
 
 // Key-ups that happen while paused or in another window never reach onkey, so
@@ -804,11 +856,11 @@ function openMenu (navigating) {
   menu.classList.toggle('navigating', Boolean(navigating))
   $('game-title').textContent = game.title
   setMuteLabel()
-  setControlsOpen(false)
-  show($('options'))
+  $('options').classList.remove('behind')
   hide($('confirm'))
   hide($('delete-save'))
   show(menu)
+  fitControls()
   $('resume').focus({ preventScroll: true })
   // The snapshot written just above may be the game's first save, so check
   // once it's stored.
@@ -839,7 +891,7 @@ function toggleMenu (navigating) {
 }
 
 function setMuteLabel () {
-  $('mute').textContent = game.player.muted ? 'sound off' : 'sound on'
+  $('mute').querySelector('span').textContent = game.player.muted ? 'sound off' : 'sound on'
   $('mute').setAttribute('aria-pressed', String(game.player.muted))
 }
 
@@ -848,18 +900,49 @@ function setControlsOpen (open) {
   $('show-controls').setAttribute('aria-expanded', String(open))
 }
 
+// Shows the controls with the menu when there's room for both, centring the two
+// together. That room stays when they're closed, so nothing moves. Without it,
+// or on a touch screen, which has no keys, the menu has the middle to itself.
+let wantsControls = true // until the player closes them
+function fitControls () {
+  const panel = menu.querySelector('.panel')
+  panel.style.paddingBottom = ''
+  setControlsOpen(true)
+  const useful = $('show-controls').offsetParent !== null
+  const room = useful && panel.offsetHeight + $('controls').offsetHeight <= innerHeight
+  if (room) panel.style.paddingBottom = $('controls').offsetHeight + 'px'
+  setControlsOpen(room && wantsControls)
+}
+
+window.addEventListener('resize', function () {
+  if (menuOpen()) fitControls()
+})
+
 // The buttons you can move between in whichever part of the menu is showing.
 function menuButtons () {
   const part = hidden($('confirm')) ? $('options') : $('confirm')
   return [...part.querySelectorAll('button')].filter((button) => button.offsetParent !== null)
 }
 
-function moveFocus (step) {
+// Moves the focus around the menu, which is a grid: left and right go to the
+// button before or after, up and down to the closest in the nearest row.
+function moveFocus (dx, dy) {
   menu.classList.add('navigating')
   const buttons = menuButtons()
-  const at = buttons.indexOf(document.activeElement)
-  const next = at === -1 ? 0 : Math.min(buttons.length - 1, Math.max(0, at + step))
-  buttons[next].focus({ preventScroll: true })
+  const from = document.activeElement
+  const at = buttons.indexOf(from)
+  let next = at === -1 ? buttons.find((button) => button === $('resume')) || buttons[0] : buttons[at + dx]
+  if (at !== -1 && dy) {
+    const middle = (button) => {
+      const box = button.getBoundingClientRect()
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+    }
+    const start = middle(from)
+    const away = (button) => ({ button, x: Math.abs(middle(button).x - start.x), y: (middle(button).y - start.y) * dy })
+    next = buttons.map(away).filter(({ y }) => y > 5)
+      .sort((a, b) => Math.abs(a.y - b.y) > 5 ? a.y - b.y : a.x - b.x)[0]?.button
+  }
+  if (next) next.focus({ preventScroll: true })
 }
 
 // Back out one step: from the delete confirmation to the menu, from the menu
@@ -873,10 +956,10 @@ menu.addEventListener('pointermove', () => menu.classList.remove('navigating'))
 
 window.addEventListener('keydown', function (event) {
   if (!menuOpen()) return
-  const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[event.key]
+  const step = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[event.key]
   if (step) {
     event.preventDefault()
-    moveFocus(step)
+    moveFocus(...step)
   }
 })
 
@@ -935,8 +1018,10 @@ function pollPads (now) {
   padsBefore = down
   if (!game || !playing()) return
   if (menuOpen()) {
-    if (pressed(PAD.UP) || pressed(PAD.LEFT)) moveFocus(-1)
-    if (pressed(PAD.DOWN) || pressed(PAD.RIGHT)) moveFocus(1)
+    if (pressed(PAD.UP)) moveFocus(0, -1)
+    if (pressed(PAD.DOWN)) moveFocus(0, 1)
+    if (pressed(PAD.LEFT)) moveFocus(-1, 0)
+    if (pressed(PAD.RIGHT)) moveFocus(1, 0)
     if (pressed(PAD.A) && menu.contains(document.activeElement)) document.activeElement.click()
     if (pressed(PAD.B)) menuBack()
     if (pressed(PAD.HOME)) resume()
@@ -981,37 +1066,32 @@ $('resume').addEventListener('click', resume)
 let confirmed = null
 let askedFrom = null
 
-// `other` is a second answer, if there is one: { answer, action }.
-function ask (from, question, answer, destructive, action, other) {
+function ask (from, question, detail, answer, destructive, action) {
   askedFrom = from
   confirmed = action
-  $('confirm-other').classList.toggle('hidden', !other)
-  if (other) {
-    $('confirm-other').textContent = other.answer
-    $('confirm-other').onclick = other.action
-  }
-  $('confirm-text').textContent = question
+  $('confirm-question').textContent = question
+  $('confirm-detail').textContent = detail
   $('confirm-yes').textContent = answer
   $('confirm-yes').classList.toggle('destructive', destructive)
-  hide($('options'))
+  $('options').classList.add('behind')
   show($('confirm'))
   $('confirm-no').focus({ preventScroll: true })
 }
 
 $('confirm-no').addEventListener('click', function () {
   hide($('confirm'))
-  show($('options'))
+  $('options').classList.remove('behind')
   askedFrom.focus({ preventScroll: true })
 })
 
 $('confirm-yes').addEventListener('click', () => confirmed())
 
 $('reset').addEventListener('click', function () {
-  ask(this, "Restart the game? Anything since the game's own last save will be lost.", 'reset', false, reset)
+  ask(this, 'Restart the game?', "Anything since the last save will be lost.", 'reset', false, reset)
 })
 
 $('delete-save').addEventListener('click', function () {
-  ask(this, "Start over? This deletes all saves for this game, including its in-game save, and can't be undone.", 'start over', true, function () {
+  ask(this, 'Start over?', "This deletes all saves for this game, including its in-game save, and can't be undone.", 'start over', true, function () {
     const { rom, extension, md5 } = lastGame
     hide(menu)
     show(loading)
@@ -1026,7 +1106,10 @@ $('mute').addEventListener('click', function () {
 })
 
 $('show-controls').addEventListener('click', function () {
-  setControlsOpen(hidden($('controls')))
+  wantsControls = hidden($('controls'))
+  setControlsOpen(wantsControls)
+  // They may be below the end of the screen.
+  if (wantsControls) menu.scrollTo({ top: menu.scrollHeight, behavior: 'smooth' })
 })
 
 function downloadState () {
@@ -1035,19 +1118,15 @@ function downloadState () {
 
 $('save').addEventListener('click', function () {
   const { sram } = game.player.readBattery()
-  if (!hasBattery(sram)) return downloadState()
-  ask(this, 'Which one? The in-game save also works in other emulators. The save state is this exact moment, but only works here.', 'in-game save', false, function () {
-    // Other emulators look for a save named like the ROM.
-    const extension = ['gambatte', 'mgba', 'nestopia'].includes(game.name) ? '.sav' : '.srm'
-    download(batteryFile(game.name, sram, lastGame.rom), lastGame.title + extension)
-    $('confirm-no').click()
-  }, {
-    answer: 'save state',
-    action () {
-      downloadState()
-      $('confirm-no').click()
-    }
-  })
+  if (!hasBattery(sram)) {
+    downloadState()
+    toast('Downloaded a save state.')
+    return
+  }
+  // Other emulators look for a save named like the ROM.
+  const extension = ['gambatte', 'mgba', 'nestopia'].includes(game.name) ? '.sav' : '.srm'
+  download(batteryFile(game.name, sram, lastGame.rom), lastGame.title + extension)
+  toast('Downloaded the in-game save.')
 })
 
 $('load').addEventListener('click', () => savechooser.click())
@@ -1081,7 +1160,7 @@ savechooser.addEventListener('change', function () {
       const { sram } = game.player.readBattery()
       const battery = sram && data.length !== game.player.saveState().length && batteryFromFile(data, sram.length)
       if (battery) {
-        ask($('load'), "Load this in-game save? It replaces the game's current one, and the game restarts.", 'load', false, () => loadBattery(battery))
+        loadBattery(battery)
         return
       }
       game.player.loadState(data)
@@ -1103,12 +1182,62 @@ $('retry').addEventListener('click', function () {
   playOrFail(lastGame.rom, lastGame.extension, lastGame.title)
 })
 
-$('try-another').addEventListener('click', function () {
+$('try-another').addEventListener('click', toStart)
+
+// Full screen, for browsers that let a page do that. iPhones only let videos.
+if (document.fullscreenEnabled) show($('fullscreen'))
+
+let leavingFullscreen = false // because the player asked us to
+
+function toggleFullscreen () {
+  leavingFullscreen = Boolean(document.fullscreenElement)
+  const change = leavingFullscreen
+    ? document.exitFullscreen()
+    : document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+  return change.catch(function (e) {
+    console.error(e)
+    toast("Your browser didn't allow full screen.")
+    throw e
+  })
+}
+
+$('fullscreen').addEventListener('click', () => toggleFullscreen().then(resume, () => {}))
+
+// F does the same, unless it's one of the game's own keys (N64).
+window.addEventListener('keydown', function (event) {
+  if (event.key.toLowerCase() !== 'f' || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
+  if (!document.fullscreenEnabled || !game || !playing() || game.keys.hasOwnProperty(event.which)) return
+  event.preventDefault()
+  toggleFullscreen().catch(() => {})
+})
+
+document.addEventListener('fullscreenchange', function () {
+  const full = Boolean(document.fullscreenElement)
+  $('fullscreen').setAttribute('aria-pressed', String(full))
+  // Esc leaves full screen without the page hearing of the key, as when it
+  // releases the mouse; so does going back on a phone. Open the menu for both.
+  if (!full && !leavingFullscreen && game && playing() && game.player.running) {
+    releasedAt = performance.now()
+    openMenu(true)
+  }
+  leavingFullscreen = false
+})
+
+$('eject').addEventListener('click', function () {
+  // Opening the menu saved the game as well, but be sure it's finished.
+  ask(this, 'Choose another game?', 'Your current place is saved to your browser.', 'new game', false, () => save(true).then(toStart))
+})
+
+function toStart () {
+  if (document.fullscreenElement) document.exitFullscreen().catch(console.error)
   stopGame()
   hide(errorScreen)
+  hide(menu)
   history.replaceState(null, '', location.pathname)
+  keysHit = 0
+  offerFreeGame()
   show(draghint)
-})
+}
 
 $('delete-and-retry').addEventListener('click', function () {
   const { rom, extension, md5 } = lastGame
@@ -1140,6 +1269,21 @@ for (const id of ['about', 'sources', 'help', 'help-text', 'demo']) {
   $(id).addEventListener('click', (event) => event.stopPropagation())
 }
 
+// Enter opens the file picker too. And anyone just hitting keys to see what
+// happens gets the free game after ten.
+let keysHit = 0
+window.addEventListener('keydown', function (event) {
+  if (hidden(draghint) || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
+  if (event.key === 'Enter') {
+    if (event.target.closest?.('a, button')) return
+    event.preventDefault()
+    draghint.click()
+  } else if (event.key.length === 1 && ++keysHit === 10) {
+    keysHit = 0
+    $('demo').click()
+  }
+})
+
 draghint.addEventListener('click', function () {
   draghint.classList.add('hover')
   chooser.click()
@@ -1147,11 +1291,12 @@ draghint.addEventListener('click', function () {
 
 // Stretch the outline's dash pattern (32 on, 18 off) to go round a whole number
 // of times, so there's no odd short dash where it starts and ends.
-const outline = $('outline')
-new ResizeObserver(function () {
-  const repeats = Math.round(outline.getTotalLength() / 50)
-  if (repeats > 0) outline.setAttribute('pathLength', repeats * 50)
-}).observe(outline.parentNode)
+for (const outline of document.querySelectorAll('.outline rect')) {
+  new ResizeObserver(function () {
+    const repeats = Math.round(outline.getTotalLength() / 50)
+    if (repeats > 0) outline.setAttribute('pathLength', repeats * 50)
+  }).observe(outline.parentNode)
+}
 
 window.addEventListener('drop', function (event) {
   event.preventDefault()
