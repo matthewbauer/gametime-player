@@ -410,20 +410,20 @@ tests.push({
 
     const settings = await realFetch('settings.json').then((response) => response.json())
     log['the free games are pinned and playable'] = settings.freeGames.every(({ title, url }) =>
-      /^https:\/\/(cdn\.jsdelivr\.net\/gh\/[\w-]+\/[\w-]+@|raw\.githubusercontent\.com\/[\w-]+\/[\w-]+\/)[0-9a-f]{40}\//.test(url) &&
+      /^https:\/\/github\.com\/[\w-]+\/[\w-]+\/blob\/[0-9a-f]{40}\//.test(url) &&
       settings.extensions[url.split('.').pop()] && !title.includes('#'))
     const offered = settings.freeGames.find(({ title }) => title === $('demo').textContent)
     log['one is offered'] = offered && $('demo').getAttribute('href') === '#' + offered.url + '#' + encodeURIComponent(offered.title)
     const seen = new Set()
     for (let i = 0; i < 60; i++) { $('try-another').click(); seen.add($('demo').textContent) }
     log['all of them turn up'] = seen.size === settings.freeGames.length
-    // One on jsDelivr, which is down in this test; and for the fake core.
-    $('demo').setAttribute('href', '#https://cdn.jsdelivr.net/gh/some/games@1234/a/b.fake#Nice%20Title')
+    // jsDelivr is down in this test.
+    $('demo').setAttribute('href', '#https://github.com/some/games/blob/1234/a/b.fake#Nice%20Title')
     fetched.length = 0
     $('demo').click(); await sleep(1500)
     key('keydown', 'Escape', 27); await sleep(200)
     log['the demo link plays'] = document.querySelectorAll('canvas').length === 1 && !vis('draghint') && !vis('error')
-    log['from GitHub when jsDelivr is down'] = fetched.join(' ') === 'https://cdn.jsdelivr.net/gh/some/games@1234/a/b.fake https://raw.githubusercontent.com/some/games/1234/a/b.fake'
+    log['a GitHub page is fetched from jsDelivr, or else the raw file'] = fetched.join(' ') === 'https://cdn.jsdelivr.net/gh/some/games@1234/a/b.fake https://raw.githubusercontent.com/some/games/1234/a/b.fake'
     log['under its own title'] = $('game-title').textContent === 'Nice Title'
     log['loading said its name'] = $('loading-title').textContent === 'Nice Title' && !vis('loading')
     log['without opening the file picker'] = !pickerOpened

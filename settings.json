@@ -64,27 +64,27 @@
   "freeGames": [
     {
       "title": "Tobu Tobu Girl Deluxe",
-      "url": "https://cdn.jsdelivr.net/gh/gbdev/database@85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/tobutobugirldeluxe/tobudx.gb"
+      "url": "https://github.com/gbdev/database/blob/85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/tobutobugirldeluxe/tobudx.gb"
     },
     {
       "title": "Libbet and the Magic Floor",
-      "url": "https://cdn.jsdelivr.net/gh/gbdev/database@85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/libbet/libbet.gb"
+      "url": "https://github.com/gbdev/database/blob/85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/libbet/libbet.gb"
     },
     {
       "title": "Shock Lobster",
-      "url": "https://raw.githubusercontent.com/gbdev/database/85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/shock-lobster/shocklobster.gb"
+      "url": "https://github.com/gbdev/database/blob/85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/shock-lobster/shocklobster.gb"
     },
     {
       "title": "µCity",
-      "url": "https://cdn.jsdelivr.net/gh/gbdev/database@85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/ucity/ucity.gbc"
+      "url": "https://github.com/gbdev/database/blob/85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/ucity/ucity.gbc"
     },
     {
       "title": "Nova the Squirrel",
-      "url": "https://cdn.jsdelivr.net/gh/nesdev-org/homebrew-db@35b4297bb5c53b40b627529a7211d5d45ed920d8/entries/novathesquirrel/nova.nes"
+      "url": "https://github.com/nesdev-org/homebrew-db/blob/35b4297bb5c53b40b627529a7211d5d45ed920d8/entries/novathesquirrel/nova.nes"
     },
     {
       "title": "Varooom 3D",
-      "url": "https://cdn.jsdelivr.net/gh/gbadev-org/games@5959586dbc2faf0e4e60351bc5761242ebccae2d/entries/varooom3d/varooom-3d.gba"
+      "url": "https://github.com/gbadev-org/games/blob/5959586dbc2faf0e4e60351bc5761242ebccae2d/entries/varooom3d/varooom-3d.gba"
     }
   ],
   "controllers": {

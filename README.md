@@ -57,8 +57,8 @@ second `#` if you like:
 
     https://matthewbauer.us/gametime-player/#https://example.com/game.gb#My%20Game
 
-The site it's on has to let other pages fetch it (CORS). GitHub's raw files and
-jsDelivr do.
+A link to a file on GitHub works as it is. Any other site has to let other pages
+fetch from it (CORS).
 
 ## Installing
 

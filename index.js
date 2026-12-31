@@ -472,18 +472,31 @@ function load (file) {
   reader.readAsArrayBuffer(file)
 }
 
+// Where to fetch a game from, best first. GitHub's own pages don't let other
+// sites fetch files, but jsDelivr and GitHub's raw file server do. jsDelivr is
+// made for this, but turns some files down (from big repositories, for one).
+function sourcesOf (url) {
+  const file = url.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/(?:blob|raw)\/([^/]+)\/([^?]+)/)
+  if (!file) return [url]
+  const [, repo, version, path] = file
+  return [
+    `https://cdn.jsdelivr.net/gh/${repo}@${version}/${path}`,
+    `https://raw.githubusercontent.com/${repo}/${version}/${path}`
+  ]
+}
+
 async function fetchGame (url) {
-  try {
-    const response = await fetch(url)
-    if (!response.ok) throw new Error(response.status + ' ' + response.statusText)
-    return await response.arrayBuffer()
-  } catch (e) {
-    // jsDelivr serves files from GitHub, so if it can't, GitHub may.
-    const onGitHub = url.match(/^https:\/\/cdn\.jsdelivr\.net\/gh\/([^/]+\/[^/@]+)@([^/]+)\/(.+)$/)
-    if (!onGitHub) throw e
-    const [, repo, version, path] = onGitHub
-    return fetchGame(`https://raw.githubusercontent.com/${repo}/${version}/${path}`)
+  let error
+  for (const source of sourcesOf(url)) {
+    try {
+      const response = await fetch(source)
+      if (response.ok) return await response.arrayBuffer()
+      error = new Error(response.status + ' ' + response.statusText)
+    } catch (e) {
+      error = e
+    }
   }
+  throw error
 }
 
 function loadFromUrl (url, filename) {
