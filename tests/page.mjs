@@ -615,19 +615,23 @@ tests.push({
     await ready()
     const st = globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
     drop(new Uint8Array([7]), 'g.fakegenesis'); await sleep(1000)
-    const pressed = async (name, which) => {
-      key('keydown', name, which); await sleep(80)
+    // The game reads input once a frame; run two to be sure it has.
+    const clock = fakeFrames(); await clock.settle()
+    const pressed = (name, which) => {
+      key('keydown', name, which)
+      clock.tick(1000 / 60); clock.tick(1000 / 60)
       const ids = st.input.map((v, i) => v ? i : -1).filter((i) => i >= 0)
-      key('keyup', name, which); await sleep(50)
+      key('keyup', name, which)
       return ids.join()
     }
     // libretro ids: B 0, Y 1, Select 2, Start 3, A 8, X 9, L 10, R 11
     const log = {
-      'A key -> Genesis A (libretro Y)': await pressed('a', 65) === '1',
-      'B key -> Genesis B (libretro B)': await pressed('b', 66) === '0',
-      'C key -> Genesis C (libretro A)': await pressed('c', 67) === '8',
-      'X Y Z keys -> libretro L X R': [await pressed('x', 88), await pressed('y', 89), await pressed('z', 90)].join(' ') === '10 9 11'
+      'A key -> Genesis A (libretro Y)': pressed('a', 65) === '1',
+      'B key -> Genesis B (libretro B)': pressed('b', 66) === '0',
+      'C key -> Genesis C (libretro A)': pressed('c', 67) === '8',
+      'X Y Z keys -> libretro L X R': [pressed('x', 88), pressed('y', 89), pressed('z', 90)].join(' ') === '10 9 11'
     }
+    clock.restore()
     key('keydown', 'Escape', 27); await sleep(200)
     const keysOf = (row) => [...row.cells[1].querySelectorAll('.key')].map((el) => el.textContent).join('')
     log['drawn as buttons and keys'] = [...$('controls').rows].map(keysOf).join(' ') === 'ABC XYZ \u2190\u2191\u2193\u2192 Enter Shift' && $('controls').rows[0].querySelectorAll('.pad-key').length === 3 || [...$('controls').rows].map(keysOf).join(' ')
