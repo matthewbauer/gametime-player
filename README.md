@@ -50,6 +50,16 @@ non-commercial use only.
 The build writes `vendor/SOURCES.txt`, which lists each core's license and the
 exact upstream source it was built from; the page links to it.
 
+## Linking to a game
+
+Put a ROM's address after a `#` to link straight to it, and a title after a
+second `#` if you like:
+
+    https://matthewbauer.us/gametime-player/#https://example.com/game.gb#My%20Game
+
+The site it's on has to let other pages fetch it (CORS). GitHub's raw files and
+jsDelivr do.
+
 ## Installing
 
 You need [Nix](https://nixos.org) with flakes.

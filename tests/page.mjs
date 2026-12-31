@@ -189,6 +189,44 @@ tests.push({
 })
 
 tests.push({
+  name: 'links to games (fake core)',
+  async run () {
+    await ready()
+    globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
+    // No network in the tests, so answer for the other sites.
+    const fetched = []
+    const realFetch = window.fetch
+    window.fetch = function (url, ...rest) {
+      if (!/^https:/.test(url)) return realFetch.call(this, url, ...rest)
+      fetched.push(url)
+      return /missing/.test(url) ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(new Response(new Uint8Array([1, 2, 3])))
+    }
+    let pickerOpened = false
+    HTMLInputElement.prototype.click = () => { pickerOpened = true }
+    const log = {}
+
+    location.hash = '#nothing'; await sleep(200)
+    log['other hashes do nothing'] = vis('draghint') && fetched.length === 0
+    location.hash = '#https://example.com/missing.fake'; await sleep(500)
+    log['a game that cannot be fetched says so'] = vis('error') && /Couldn't download missing.fake/.test($('error-message').textContent)
+    $('try-another').click(); await sleep(100)
+    log['and going back clears the link'] = location.hash === '' && vis('draghint')
+
+    const demo = $('demo').getAttribute('href')
+    $('demo').setAttribute('href', demo.replace('.gb#', '.fake#')) // for the fake core
+    $('demo').click(); await sleep(1500)
+    key('keydown', 'Escape', 27); await sleep(200)
+    log['the demo link plays'] = document.querySelectorAll('canvas').length === 1 && !vis('draghint') && !vis('error')
+    log['from its pinned address'] = /^https:\/\/cdn\.jsdelivr\.net\/gh\/gbdev\/database@[0-9a-f]{40}\/[^#]*\.fake$/.test(fetched[1])
+    log['under its own title'] = $('game-title').textContent === 'Tobu Tobu Girl Deluxe'
+    log['without opening the file picker'] = !pickerOpened
+    location.hash = '#https://example.com/other.fake'; await sleep(300)
+    log['a link while playing is ignored'] = fetched.length === 2
+    return log
+  }
+})
+
+tests.push({
   name: 'game flow (fake core)',
   async run () {
     await ready()

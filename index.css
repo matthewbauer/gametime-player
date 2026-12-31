@@ -95,6 +95,19 @@ canvas {
   color: #ddd;
 }
 
+.demo {
+  margin: 0;
+  padding: 0 1.5em;
+  text-wrap: balance;
+  color: #888;
+}
+
+.demo a {
+  display: inline-block;
+  padding: .5em 0; /* easier to tap */
+  color: #ddd;
+}
+
 /* The dashed outline is SVG because CSS dashes can't be made longer. The
    stroke is centred on the rect's edge, so the 2px inset puts its outside
    edge on the drop zone's, with a 16px outer radius. */

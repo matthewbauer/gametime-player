@@ -445,11 +445,38 @@ function loadFromUrl (url, filename) {
     .then((buffer) => loadData(filename, new Uint8Array(buffer)))
     .catch(function (e) {
       console.error(e)
-      showError("Couldn't download " + filename + '.')
+      showError("Couldn't download " + filename + '. It may have moved, or its site may not let other pages use it.')
     })
 }
 
-if (location.search.length > 1) {
+// Links can name a game to play: index.html#https://example.com/game.gb (or ?
+// instead of #). A second # gives it a nicer title than its file name:
+// #https://example.com/game.gb#My%20Game. The site it's on has to allow other
+// pages to fetch it (CORS).
+function decode (text) {
+  try {
+    return decodeURIComponent(text)
+  } catch (e) {
+    return text // a stray %
+  }
+}
+
+function loadFromHash () {
+  const [url, title] = location.hash.slice(1).split('#')
+  if (!/^https?:\/\//.test(url)) return false
+  const filename = decode(url.split('?')[0].split('/').pop())
+  loadFromUrl(url, title ? decode(title) + '.' + getExtension(filename) : filename)
+  return true
+}
+
+// Following such a link on the drop screen only changes the hash.
+window.addEventListener('hashchange', function () {
+  if (!hidden(draghint)) loadFromHash()
+})
+
+if (loadFromHash()) {
+  // the link's game is on its way
+} else if (location.search.length > 1) {
   let url = location.search.substr(1)
   const filename = url.split('/').pop()
   if (settings.urlPrefix && url.startsWith('http')) {
@@ -1049,7 +1076,7 @@ chooser.addEventListener('change', function () {
 })
 
 // Clicks on these shouldn't open the file picker like the rest of the drop zone.
-for (const id of ['about', 'sources', 'help', 'help-text']) {
+for (const id of ['about', 'sources', 'help', 'help-text', 'demo']) {
   $(id).addEventListener('click', (event) => event.stopPropagation())
 }
 
