@@ -1089,6 +1089,30 @@ tests.push({
 })
 
 tests.push({
+  name: 'Pico pen (genesis_plus_gx)',
+  async run () {
+    await ready()
+    // What the core hears about where the pen is: 0x7fff is 251 steps down.
+    const { Player } = await import('./player.js')
+    const { pointerState } = Player.prototype
+    const pen = {}
+    Player.prototype.pointerState = function (device, index, id) {
+      const value = pointerState.call(this, device, index, id)
+      if (device === 6) pen[id] = (value + 0x7fff) / 0xfffe
+      return value
+    }
+    drop(await fixture('segatoys.md'), 'game.md')
+    const log = { 'the game starts': await started() }
+    const pic = picture()
+    for (const [x, y] of [[0.5, 0], [0.25, 0.5], [0.75, 0.98]]) {
+      mouse('pointermove', pic.left + (pic.right - pic.left) * x, pic.top + (pic.bottom - pic.top) * y); await frames(6)
+      log[`at ${x}, ${y} it is on the pixel pointed at`] = (Math.abs(pen[0] * 320 - x * 320) <= 1 && Math.abs(pen[1] * 251 - y * document.querySelector('canvas').height) <= 1) || JSON.stringify([pen[0] * 320, pen[1] * 251])
+    }
+    return log
+  }
+})
+
+tests.push({
   name: 'light gun (fake core)',
   async run () {
     await ready()
@@ -1205,7 +1229,7 @@ tests.push({
 
 // These cores plug the gun in by themselves. Nestopia asks about it in every
 // game, but that doesn't cost NES games the right-click menu.
-for (const [file, usesPointer] of [['menacer.md', true], ['test.nes', false], ['test.md', false], ['test.pco', true]]) {
+for (const [file, usesPointer] of [['menacer.md', true], ['segatoys.md', true], ['test.nes', false], ['test.md', false], ['test.pco', true]]) {
   tests.push({
     name: `right click in ${file}`,
     args: { file, usesPointer },

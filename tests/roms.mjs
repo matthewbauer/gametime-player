@@ -125,6 +125,13 @@ export function pico () {
   return rom
 }
 
+// Later ones say this, which it doesn't know.
+export function picoToys () {
+  const rom = genesis()
+  ascii(rom, 'SEGATOYS PICO   ', 0x100)
+  return rom
+}
+
 // ...and a Menacer game by its title.
 export function menacer () {
   const rom = genesis()
@@ -266,6 +273,7 @@ export const all = {
   'justifier.sfc': snesJustifier,
   'test.md': genesis,
   'test.pco': pico,
+  'segatoys.md': picoToys,
   'menacer.md': menacer,
   'test.32x': genesis,
   'test.vec': vectrex,

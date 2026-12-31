@@ -71,6 +71,7 @@ export class Player {
     this.mouse = { buttons: 0, dx: 0, dy: 0, wheel: 0 }
     this.mouseFrame = { dx: 0, dy: 0, wheel: 0 }
     this.usesPointer = false // whether the core has asked about a mouse, pointer or gun with a second button
+    this.isPico = false // set by the page
     this.usesGun = false // whether it has asked about a light gun
     this.hasMouse = false // whether a mouse is plugged in instead of the first gamepad
     this.usesSticks = false // whether it has asked about analog sticks
@@ -346,7 +347,7 @@ export class Player {
       if (index > 0) return 0 // one finger only
       switch (id) {
         case POINTER_X: return Math.round(pointer.x * 0x7fff)
-        case POINTER_Y: return Math.round(pointer.y * 0x7fff)
+        case POINTER_Y: return Math.round(this.penY(pointer.y) * 0x7fff)
         case POINTER_PRESSED: return pointer.down ? 1 : 0
         case POINTER_COUNT: return pointer.down ? 1 : 0
       }
@@ -362,6 +363,14 @@ export class Player {
       case MOUSE_WHEELDOWN: return mouseFrame.wheel > 0 ? 1 : 0
     }
     return 0
+  }
+
+  // A Pico's pen works on a pad 251 steps tall, and games draw their cursor one
+  // pixel down for each. Genesis Plus GX spreads the pad over the whole picture,
+  // which is shorter, so the cursor would end up below the pointer.
+  penY (y) {
+    if (!this.isPico) return y
+    return (y + 1) * this.canvas.height / 251 - 1
   }
 
   padButton (id) {

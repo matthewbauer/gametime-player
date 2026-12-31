@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { genesisTitle, n64Title, romTitle, snesTitle, tidyTitle } from '../utils.js'
+import { forGenesisPlus, genesisTitle, isPico, n64Title, romTitle, snesTitle, tidyTitle } from '../utils.js'
 
 // A ROM with a header at `at`. `title` is a string or bytes.
 function rom ({ size = 0x10000, at = 0x7FC0, mode = 0x20, title = 'TEST', checksum = true }) {
@@ -96,4 +96,20 @@ test('tidies titles', function () {
     ['Dr. Mario (USA) (Rev 1.1)', 'Dr. Mario (USA) (Rev 1.1)'],
     ['___', '___']
   ]) assert.equal(tidyTitle(from), to)
+})
+
+test('knows a Pico game, whoever made it', function () {
+  const header = (text) => { const data = new Uint8Array(0x400); put(data, 0x100, text); return data }
+  const said = (rom) => String.fromCharCode(...rom.subarray(0x100, 0x110))
+  for (const name of ['SEGA PICO', 'SEGATOYS PICO', 'SAMSUNG PICO']) {
+    assert.equal(isPico('md', header(name)), true)
+    assert.equal(said(forGenesisPlus('md', header(name))), 'SEGA PICO       ')
+  }
+  const original = header('SEGATOYS PICO')
+  forGenesisPlus('md', original)
+  assert.match(said(original), /^SEGATOYS/) // saves go by the file's own hash
+  assert.equal(said(forGenesisPlus('pco', header('?'))), 'SEGA PICO       ')
+  const genesisGame = header('SEGA MEGA DRIVE')
+  assert.equal(forGenesisPlus('md', genesisGame), genesisGame)
+  assert.equal(isPico('md', new Uint8Array(3)), false)
 })

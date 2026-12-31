@@ -3,7 +3,7 @@ import JSZip from './vendor/jszip.js'
 import localForage from './vendor/localforage.js'
 import { Core } from './retro.js'
 import { Player, GameRejected } from './player.js'
-import { batteryFile, batteryFromFile, getExtension, hasBattery, parseOverlay, romTitle, tidyTitle } from './utils.js'
+import { batteryFile, batteryFromFile, forGenesisPlus, getExtension, hasBattery, isPico, parseOverlay, romTitle, tidyTitle } from './utils.js'
 
 const settings = await fetch('settings.json').then((response) => response.json())
 
@@ -268,7 +268,9 @@ async function play (rom, extension, title) {
       throw new CoreDownloadFailed(e.message) // the .wasm file is fetched here
     })
     // MAME finds out which game it is from the file's name, so keep it.
-    player = new Player(canvas, new Core(module, settings.options?.[name]), rom, extension, title)
+    const romForCore = name === 'genesis_plus_gx' ? forGenesisPlus(extension, rom) : rom
+    player = new Player(canvas, new Core(module, settings.options?.[name]), romForCore, extension, title)
+    player.isPico = name === 'genesis_plus_gx' && isPico(extension, rom)
     // Before loading a snapshot, so the game never sees a gamepad there.
     for (const { port, device, games, cursors } of settings.controllers?.[name] || []) {
       const match = games.find((title) => title.toLowerCase() === headerTitle?.toLowerCase())

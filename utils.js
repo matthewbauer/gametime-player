@@ -54,6 +54,22 @@ export function genesisTitle (rom) {
   return headerText(data.subarray(0x150, 0x180)) || headerText(data.subarray(0x120, 0x150))
 }
 
+// Whether a game is for the Pico, by its file type or by the console its header
+// names: "SEGA PICO", "SEGATOYS PICO" and so on.
+export function isPico (extension, rom) {
+  return extension === 'pco' || String.fromCharCode(...rom.subarray(0x100, 0x110)).includes('PICO')
+}
+
+// Genesis Plus GX only knows a Pico game by "SEGA PICO", and runs the rest as
+// Genesis games, with no pen. Gives those a header it knows.
+export function forGenesisPlus (extension, rom) {
+  const name = 'SEGA PICO       '
+  if (rom.length < 0x200 || !isPico(extension, rom)) return rom
+  const copy = rom.slice()
+  for (let i = 0; i < name.length; i++) copy[0x100 + i] = name.charCodeAt(i)
+  return copy
+}
+
 // The title in an N64 cartridge's header. Dumps come in three byte orders,
 // which the first byte tells apart.
 export function n64Title (rom) {
