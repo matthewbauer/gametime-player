@@ -1115,23 +1115,27 @@ function menuButtons () {
   return [...part.querySelectorAll('button')].filter((button) => button.offsetParent !== null)
 }
 
-// Moves the focus around the menu, which is a grid: left and right go to the
-// button before or after, up and down to the closest in the nearest row.
+// Moves the focus to the closest button that way, favouring those straight ahead.
+// Left and right carry on to the button before or after at the end of a row.
 function moveFocus (dx, dy) {
   menu.classList.add('navigating')
   const buttons = menuButtons()
   const from = document.activeElement
   const at = buttons.indexOf(from)
-  let next = at === -1 ? buttons.find((button) => button === $('resume')) || buttons[0] : buttons[at + dx]
-  if (at !== -1 && dy) {
+  let next = at === -1 ? buttons.find((button) => button === $('resume')) || buttons[0] : null
+  if (at !== -1) {
     const middle = (button) => {
       const box = button.getBoundingClientRect()
       return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
     }
     const start = middle(from)
-    const away = (button) => ({ button, x: Math.abs(middle(button).x - start.x), y: (middle(button).y - start.y) * dy })
-    next = buttons.map(away).filter(({ y }) => y > 5)
-      .sort((a, b) => Math.abs(a.y - b.y) > 5 ? a.y - b.y : a.x - b.x)[0]?.button
+    const away = function (button) {
+      const [x, y] = [middle(button).x - start.x, middle(button).y - start.y]
+      return dx ? { button, ahead: x * dx, aside: Math.abs(y) } : { button, ahead: y * dy, aside: Math.abs(x) }
+    }
+    const distance = ({ ahead, aside }) => ahead + 2 * aside
+    next = buttons.map(away).filter(({ ahead }) => ahead > 5).sort((a, b) => distance(a) - distance(b))[0]?.button
+    if (!next && dx) next = buttons[at + dx]
   }
   if (next) next.focus({ preventScroll: true })
 }

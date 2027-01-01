@@ -470,6 +470,32 @@ canvas {
   grid-column: 3;
 }
 
+/* A phone on its side is too short for three rows, so put resume in the middle
+   of two. What a phone may not have goes on the outside. */
+@media (max-height: 460px) and (min-width: 560px) {
+  .menu .panel {
+    max-width: none;
+  }
+
+  .tiles {
+    grid-template-columns: repeat(5, 6.6em);
+    grid-template-areas:
+      "fullscreen mute resume save load"
+      "controls reset resume eject delete";
+    row-gap: .8em;
+  }
+
+  #fullscreen { grid-area: fullscreen; }
+  #mute { grid-area: mute; }
+  #resume { grid-area: resume; }
+  #save { grid-area: save; }
+  #load { grid-area: load; }
+  #show-controls { grid-area: controls; }
+  #reset { grid-area: reset; }
+  #eject { grid-area: eject; }
+  #delete-save { grid-area: delete; }
+}
+
 /* The controls are all keys, so leave them out until there's a keyboard. */
 @media (hover: none) and (pointer: coarse) {
   body:not(.has-keys) #show-controls {

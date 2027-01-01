@@ -643,6 +643,21 @@ tests.push({
 })
 
 tests.push({
+  name: 'the menu on a phone on its side (fake core)',
+  touch: { width: 667, height: 320 },
+  async run () {
+    await ready()
+    drop(new Uint8Array([1, 2, 3]), 'Some Game.fake'); await started()
+    key('keydown', 'Escape', 27); await sleep(500)
+    const boxes = [...document.querySelectorAll('.tile')].filter((el) => el.checkVisibility()).map((el) => el.getBoundingClientRect())
+    return {
+      'everything fits': boxes.every((box) => box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth) && $('game-title').getBoundingClientRect().top >= 0,
+      'and nothing overlaps': !boxes.some((a, i) => boxes.some((b, j) => i < j && overlaps(a, b)))
+    }
+  }
+})
+
+tests.push({
   name: 'menu: keyboard, gamepad and confirmations (fake core)',
   async run () {
     await ready()
