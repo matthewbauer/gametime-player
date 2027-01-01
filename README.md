@@ -89,10 +89,11 @@ nix build '.?submodules=1#site'   # the overlays are a git submodule
 cp -rL result <somewhere to publish>
 ```
 
-Pushing to `master` does that with GitHub Actions, and publishes to GitHub Pages.
-It also publishes to Cloudflare (`wrangler.jsonc`, for gpemu.com) if the
-repository has the secrets `CLOUDFLARE_API_TOKEN` (made from Cloudflare's "Edit
-Cloudflare Workers" template) and `CLOUDFLARE_ACCOUNT_ID`.
+Pushing to `master` does that with GitHub Actions, for both Cloudflare (gpemu.com)
+and GitHub Pages. Cloudflare needs two secrets in the repository:
+`CLOUDFLARE_API_TOKEN`, made from Cloudflare's "Edit Cloudflare Workers" template,
+and `CLOUDFLARE_ACCOUNT_ID`. To deploy there by hand, run `npx wrangler deploy`,
+which builds the site with `build.sh` first.
 
 Other useful commands:
 
