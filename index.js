@@ -54,6 +54,7 @@ function showControls () {
   else if (gunInUse()) list = [['Gun', 'click'], ...list]
   const table = $('controls')
   table.textContent = ''
+  if (game.system) table.createCaption().textContent = game.system
   for (const [button, key] of list) {
     const row = table.insertRow()
     drawButtons(row.insertCell(), button, controls.colors)
@@ -973,7 +974,6 @@ function openMenu (navigating) {
   menu.classList.remove('closing')
   menu.classList.toggle('navigating', Boolean(navigating))
   $('game-title').textContent = game.title
-  $('game-system').textContent = game.system && game.system + ' \u00b7 '
   showControls()
   nameTab()
   setMuteLabel()

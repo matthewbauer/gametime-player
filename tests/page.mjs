@@ -1292,11 +1292,11 @@ tests.push({
 
 // These cores plug the gun in by themselves. Nestopia asks about it in every
 // game, but that doesn't cost NES games the right-click menu.
-for (const [file, usesPointer] of [['menacer.md', true], ['segatoys.md', true], ['test.nes', false], ['test.md', false], ['test.pco', true]]) {
+for (const [file, usesPointer, system] of [['menacer.md', true, 'Genesis'], ['segatoys.md', true, 'Pico'], ['test.nes', false, 'NES'], ['test.md', false, 'Genesis'], ['test.pco', true, 'Pico']]) {
   tests.push({
     name: `right click in ${file}`,
-    args: { file, usesPointer },
-    async run ({ file, usesPointer }) {
+    args: { file, usesPointer, system },
+    async run ({ file, usesPointer, system }) {
       await ready()
       drop(await fixture(file), file)
       const log = { 'the game starts': await started() }
@@ -1305,6 +1305,7 @@ for (const [file, usesPointer] of [['menacer.md', true], ['segatoys.md', true], 
       log[usesPointer ? 'goes to the game' : 'opens the menu'] = menuOpen() === !usesPointer
       const gun = file === 'menacer.md'
       if (!menuOpen()) key('keydown', 'Escape', 27)
+      log['the controls start with the system'] = $('controls').firstElementChild.textContent === system
       log['the controls mention a gun if there is one'] = ($('controls').rows[0].cells[0].textContent === 'Gun') === gun
       $('resume').click(); await sleep(300)
       mouse('pointermove', (pic.left + pic.right) / 2, (pic.top + pic.bottom) / 2)

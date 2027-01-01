@@ -523,6 +523,12 @@ canvas {
   text-align: left;
 }
 
+.controls caption {
+  padding-top: .9em;
+  color: #ddd;
+  text-align: center;
+}
+
 .controls td:first-child {
   color: #ddd;
   text-align: right;
