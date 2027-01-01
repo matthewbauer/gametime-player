@@ -190,7 +190,16 @@ tests.push({
     const manifest = await fetch(document.querySelector('link[rel=manifest]').href).then((response) => response.json())
     const handled = manifest.file_handlers.flatMap((handler) => Object.values(handler.accept).flat()).sort()
     const listed = extensions.filter((ext) => !/^\.(fake|gone)/.test(ext) && !notHandled.includes(ext)).sort()
+    // Systems put white behind an app's icon where it's see-through.
+    const solid = async function (url) {
+      const bitmap = await createImageBitmap(await (await fetch(url)).blob())
+      const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
+      context.drawImage(bitmap, 0, 0)
+      return context.getImageData(0, 0, bitmap.width, bitmap.height).data.every((value, i) => i % 4 !== 3 || value === 255)
+    }
+    const appIcons = [...manifest.icons.map(({ src }) => src), document.querySelector('link[rel=apple-touch-icon]').getAttribute('href')]
     return {
+      'app icons are solid': (await Promise.all(appIcons.map(solid))).every(Boolean),
       'manifest opens every file type': JSON.stringify(handled) === JSON.stringify(listed),
       'the about page lists every file type': extensions.filter((ext) => !/^\.(fake|gone)/.test(ext) && !new RegExp('[ >]\\' + ext + '[ <]').test(aboutText)).join(' ') || true,
       'the ? opens the about page': $('help').href === $('about').href,
