@@ -1498,6 +1498,29 @@ tests.push({
     log['a long press on a button does not open the menu'] = menuEvent.defaultPrevented && !menuOpen()
     touch('pointercancel', 2, 0, 0)
     log['a cancelled touch lets go'] = held() === ''
+
+    // Browsers sometimes never say that a finger was lifted.
+    const touchEvent = (type, points, target = $('overlay')) => {
+      const touches = points.map(([clientX, clientY], identifier) => new Touch({ identifier, target, clientX, clientY }))
+      const event = new TouchEvent(type, { touches, bubbles: true, cancelable: true })
+      target.dispatchEvent(event)
+      return event
+    }
+    const b = centre(button('0'))
+    touch('pointerdown', 3, ax, ay); touchEvent('touchstart', [[ax, ay]])
+    touch('pointerdown', 4, ...b)
+    const gestures = touchEvent('touchstart', [[ax, ay], b])
+    log['two real fingers both count'] = held() === '0 8'
+    log['no system gestures on the buttons'] = gestures.defaultPrevented
+    touchEvent('touchend', [b])
+    log['a finger that went missing lets go, the other stays'] = held() === '0' && !button('1').classList.contains('pressed')
+    touchEvent('touchend', [])
+    log['and so does the last one'] = held() === ''
+    touch('pointerdown', 5, ax, ay); touchEvent('touchstart', [[ax, ay]])
+    touch('pointerdown', 6, ...b); touchEvent('touchstart', [b])
+    log['the next touch frees a stuck button'] = held() === '0'
+    touch('pointerup', 6, ...b); touchEvent('touchend', [])
+    log['and the button works again'] = tap(button('1')) && held() === ''
     clock.restore()
     return log
   }
@@ -1647,14 +1670,14 @@ tests.push({
     const wakes = (act) => { const before = resumed; act(); return resumed > before }
     for (const paused of ['suspended', 'interrupted']) {
       state = paused
-      log[`${paused}: at the end of a touch`] = wakes(() => window.dispatchEvent(new Event('touchend')))
+      log[`${paused}: at the end of a touch`] = wakes(() => window.dispatchEvent(new TouchEvent('touchend')))
       log[`${paused}: when the page is back`] = wakes(() => document.dispatchEvent(new Event('visibilitychange')))
     }
     state = 'running'
-    log['not when it is already playing'] = !wakes(() => window.dispatchEvent(new Event('touchend')))
+    log['not when it is already playing'] = !wakes(() => window.dispatchEvent(new TouchEvent('touchend')))
     state = 'interrupted'
     key('keydown', 'Escape', 27); await sleep(100)
-    log['nor while paused'] = !wakes(() => window.dispatchEvent(new Event('touchend')))
+    log['nor while paused'] = !wakes(() => window.dispatchEvent(new TouchEvent('touchend')))
     log['resume starts it'] = wakes(() => $('resume').click())
     return log
   }

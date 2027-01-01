@@ -694,6 +694,7 @@ for (const type of ['keydown', 'pointerdown', 'pointerup', 'touchend', 'click', 
 
 document.addEventListener('visibilitychange', function () {
   if (document.visibilityState === 'visible') wakeAudio()
+  else releaseKeys() // switching apps on a tablet doesn't always cause a blur
 })
 
 // The overlay has a landscape and (usually) a portrait layout; CSS shows the
@@ -870,6 +871,40 @@ for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'])
 }
 
 const overlayHeld = () => overlayKeys.size > 0
+
+// Keep the system's own gestures (the magnifier, text selection, double taps)
+// off the buttons: on iOS they can take a touch over.
+overlay.addEventListener('touchstart', function (event) {
+  if (!event.target.closest('.pad-menu')) event.preventDefault()
+}, { passive: false })
+
+// A browser can fail to say that a finger was lifted, which would hold its
+// button down for good. Touch events list every finger really on the screen, so
+// when we know of more than that, let go of the ones furthest from any of them.
+const fingers = new Map() // pointer id -> where it was last
+
+function trackFinger (event) {
+  if (event.pointerType !== 'touch') return
+  if (event.type === 'pointerup' || event.type === 'pointercancel') fingers.delete(event.pointerId)
+  else fingers.set(event.pointerId, { clientX: event.clientX, clientY: event.clientY })
+}
+
+function dropLostFingers (event) {
+  const real = [...event.touches]
+  const distance = ([, at]) => Math.min(...real.map((touch) => Math.hypot(touch.clientX - at.clientX, touch.clientY - at.clientY)))
+  const lost = [...fingers].sort((a, b) => distance(a) - distance(b)).slice(real.length)
+  for (const [pointerId, at] of lost) {
+    window.dispatchEvent(new PointerEvent('pointercancel', { pointerId, pointerType: 'touch', ...at }))
+  }
+}
+
+for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
+  window.addEventListener(type, trackFinger, true)
+}
+
+for (const type of ['touchstart', 'touchend', 'touchcancel']) {
+  window.addEventListener(type, dropLostFingers, { capture: true, passive: true })
+}
 
 // The mouse, or a finger on the game picture, for cores that read a mouse,
 // light gun or pointer (the Sega Pico's pen, for one). Only one press counts at a time.
