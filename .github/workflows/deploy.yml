@@ -21,7 +21,33 @@ jobs:
         with:
           submodules: true
       - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            extra-substituters = file:///home/runner/nix-cache?trusted=true&priority=10
+            trusted-users = root runner
+      # The compiled emulators from last time, as compiling them takes twenty
+      # minutes. If something they're built from changed, the closest there is: Nix
+      # takes what still fits from it.
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/nix-cache
+          key: emulators-${{ hashFiles('flake.nix', 'flake.lock', 'sevenzip.c', 'cores/**') }}
+          restore-keys: emulators-
+      - run: mkdir -p ~/nix-cache
       - run: ./build.sh
+      - name: collect the emulators
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          rm -rf ~/nix-cache
+          nix eval --json .#packages.x86_64-linux --apply 'p: builtins.attrNames (removeAttrs p [ "default" "site" "browserTests" "gambatte-asmjs" ])' |
+            jq -r '.[] | ".#" + .' |
+            xargs nix copy --to "file://$HOME/nix-cache?compression=zstd"
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/nix-cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
       # gpemu.com (wrangler.jsonc)
       - name: deploy to Cloudflare
         if: env.HAS_CLOUDFLARE == 'true'
