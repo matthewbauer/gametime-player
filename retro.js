@@ -435,9 +435,13 @@ export class Core {
     return m._gametime_result()
   }
 
+  stateSize () {
+    return this.module._retro_serialize_size()
+  }
+
   serialize () {
     const m = this.module
-    const size = m._retro_serialize_size()
+    const size = this.stateSize()
     const pointer = m._malloc(size)
     try {
       return this.callForResult('serialize', pointer, size) ? m.HEAPU8.slice(pointer, pointer + size) : null

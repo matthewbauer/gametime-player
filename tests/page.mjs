@@ -1154,15 +1154,37 @@ for (const [file, core] of Object.entries(coreFixtures)) {
 }
 
 tests.push({
-  name: 'a game with nothing to save (gw)',
+  name: 'a game without save states (gw)',
   async run () {
     await ready()
     drop(await fixture('test.mgw'), 'test.mgw'); await started()
-    $('menu-button').click(); await sleep(300)
-    $('save').click(); await sleep(100)
-    const log = { 'download save says so': /can't be saved/.test($('toast').textContent) && menuOpen() && !vis('error') }
-    $('resume').click(); await sleep(300)
-    log['and the game carries on'] = !menuOpen() && await shows([255, 0, 0])
+    key('keydown', 'Escape', 27); await sleep(300)
+    const log = { 'nothing to download, but a save can be loaded': $('save').disabled && !$('load').disabled }
+    key('keydown', 'ArrowLeft', 37)
+    log['the keys skip that button'] = document.activeElement !== $('save')
+    $('eject').click()
+    log['says that the place is lost'] = /can't save your place/.test($('confirm-detail').textContent)
+    $('confirm-yes').click(); await sleep(500)
+
+    let blob
+    URL.createObjectURL = (b) => { blob = b; return 'blob:x' }
+    HTMLAnchorElement.prototype.click = () => {}
+    const data = await fixture('counter.mgw')
+    drop(data, 'counter.mgw'); await started()
+    key('keydown', 'Escape', 27); await sleep(300)
+    log['one that saves has something'] = !$('save').disabled
+    $('save').click()
+    const save = new Uint8Array(await blob.arrayBuffer())
+    const at = 8 + 8 * 32 // the first value, as text
+    log['its count of starts'] = save[at] === 49 || String.fromCharCode(...save.subarray(at, at + 8))
+    save[at] = 53 // 5
+    const files = new DataTransfer()
+    files.items.add(new File([save], 'counter.srm'))
+    $('savechooser').files = files.files
+    $('savechooser').dispatchEvent(new Event('change')); await sleep(300)
+    log['the game starts again'] = await started() && !menuOpen()
+    const battery = await (await storage()).getItem(await md5Of(data.buffer) + '.battery')
+    log['from the save that was loaded'] = battery.sram[at] === 54 || String.fromCharCode(...battery.sram.subarray(at, at + 8))
     return log
   }
 })

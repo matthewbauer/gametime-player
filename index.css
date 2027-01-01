@@ -454,6 +454,11 @@ canvas {
   color: #aaa;
 }
 
+.tile:disabled {
+  opacity: .35;
+  pointer-events: none;
+}
+
 .tile svg {
   display: block;
   width: 1.7em;

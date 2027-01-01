@@ -262,7 +262,7 @@ function writeSnapshot () {
 
 function save (snapshot) {
   return Promise.resolve()
-    .then(() => Promise.all([writeBattery(), snapshot && writeSnapshot()]))
+    .then(() => Promise.all([writeBattery(), snapshot && game.player.canSaveState && writeSnapshot()]))
     .catch(console.error)
 }
 
@@ -1139,6 +1139,9 @@ function openMenu (navigating) {
   $('options').classList.remove('behind')
   hide($('confirm'))
   hide($('delete-save'))
+  const { sram } = game.player.readBattery()
+  $('save').disabled = !game.player.canSaveState && !hasBattery(sram)
+  $('load').disabled = !game.player.canSaveState && !sram
   show(menu)
   fitControls()
   select($('resume'))
@@ -1202,7 +1205,7 @@ window.addEventListener('resize', function () {
 // The buttons you can move between in whichever part of the menu is showing.
 function menuButtons () {
   const part = hidden($('confirm')) ? $('options') : $('confirm')
-  return [...part.querySelectorAll('button')].filter((button) => button.offsetParent !== null)
+  return [...part.querySelectorAll('button')].filter((button) => button.offsetParent !== null && !button.disabled)
 }
 
 // Moves the focus to the closest button that way, favouring those straight ahead.
@@ -1423,13 +1426,8 @@ function downloadState () {
 $('save').addEventListener('click', function () {
   const { sram } = game.player.readBattery()
   if (!hasBattery(sram)) {
-    try {
-      downloadState()
-      toast('Downloaded a save state.')
-    } catch (e) { // Game & Watch has none
-      console.error(e)
-      toast("This game can't be saved.")
-    }
+    downloadState()
+    toast('Downloaded a save state.')
     return
   }
   // Other emulators look for a save named like the ROM.
@@ -1467,7 +1465,8 @@ savechooser.addEventListener('change', function () {
       // An in-game save or a save state? Downloaded states used to be called
       // .sav as well, so go by size.
       const { sram } = game.player.readBattery()
-      const battery = sram && data.length !== game.player.saveState().length && batteryFromFile(data, sram.length)
+      const isState = game.player.canSaveState && data.length === game.player.saveState().length
+      const battery = sram && !isState && batteryFromFile(data, sram.length)
       if (battery) {
         loadBattery(battery)
         return
@@ -1555,7 +1554,10 @@ document.addEventListener('fullscreenchange', function () {
 $('eject').addEventListener('click', function () {
   // Opening the menu saved the game as well, but be sure it's finished.
   const [question, answer] = goesBack ? ['Leave the game?', 'go back'] : ['Choose another game?', 'new game']
-  ask(this, question, 'Your current place is saved to your browser.', answer, false, () => save(true).then(leave))
+  const kept = game.player.canSaveState
+    ? 'Your current place is saved to your browser.'
+    : "This game can't save your place, only what it saves itself."
+  ask(this, question, kept, answer, false, () => save(true).then(leave))
 })
 
 function leave () {

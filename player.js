@@ -520,6 +520,11 @@ export class Player {
     this.destination.gain.value = muted ? 0 : 1
   }
 
+  // Game & Watch can't.
+  get canSaveState () {
+    return this.core.stateSize() > 0
+  }
+
   saveState () {
     const data = this.core.serialize()
     if (!data) throw new Error("the core couldn't save its state")
