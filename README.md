@@ -2,13 +2,13 @@
 
 A super simple JavaScript based libretro frontend.
 
-[![The gametime-player drop screen](screenshot.png)](https://matthewbauer.us/gametime-player/)
+[![The gametime-player drop screen](screenshot.png)](https://gpemu.com/)
 
-**[Play it now](https://matthewbauer.us/gametime-player/)**: drop a ROM on the page. Runs Game Boy, GBA, NES, SNES, N64, Genesis and more in the browser, with no install.
+**[Play it now](https://gpemu.com/)**: drop a ROM on the page. Runs Game Boy, GBA, NES, SNES, N64, Genesis and more in the browser, with no install.
 
 ## Demo
 
-A running demo is available at https://matthewbauer.us/gametime-player/.
+A running demo is available at https://gpemu.com/.
 
 ## Cores
 
@@ -55,7 +55,7 @@ exact upstream source it was built from; the page links to it.
 Put a ROM's address after a `#` to link straight to it, and a title after a
 second `#` if you like:
 
-    https://matthewbauer.us/gametime-player/#https://example.com/game.gb#My%20Game
+    https://gpemu.com/#https://example.com/game.gb#My%20Game
 
 If the file's name doesn't say what kind of game it is, add that to the title:
 `#https://example.com/game.bin#My%20Game.md` is a Genesis game.
