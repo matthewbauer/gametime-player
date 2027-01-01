@@ -1274,6 +1274,7 @@ window.addEventListener('contextmenu', function (event) {
 window.addEventListener('keydown', function (event) {
   if (event.key === 'Escape' && playing()) {
     event.preventDefault()
+    if (event.repeat) return // or holding it would open and close the menu
     // This same press may have just released the mouse and opened the menu.
     if (performance.now() - releasedAt < 200) return
     if (menuOpen()) menuBack()
@@ -1511,6 +1512,17 @@ function toggleFullscreen () {
   })
 }
 
+// With Esc kept for the menu (see fullscreenchange), holding it is the way out.
+// Chrome has its own hold of a second and a half, which doesn't seem to always work.
+let holdTimer = 0
+window.addEventListener('keydown', function (event) {
+  if (event.key !== 'Escape' || event.repeat || !document.fullscreenElement) return
+  clearTimeout(holdTimer)
+  holdTimer = setTimeout(() => { if (document.fullscreenElement) toggleFullscreen().catch(() => {}) }, 1000)
+})
+window.addEventListener('keyup', (event) => { if (event.key === 'Escape') clearTimeout(holdTimer) })
+window.addEventListener('blur', () => clearTimeout(holdTimer))
+
 $('fullscreen').addEventListener('click', () => toggleFullscreen().then(resume, () => {}))
 
 // F does the same, unless it's one of the game's own keys (N64).
@@ -1524,6 +1536,10 @@ window.addEventListener('keydown', function (event) {
 document.addEventListener('fullscreenchange', function () {
   const full = Boolean(document.fullscreenElement)
   $('fullscreen').setAttribute('aria-pressed', String(full))
+  // Where it can (Chrome), Esc opens the menu without leaving full screen. Holding
+  // it still leaves.
+  if (full) navigator.keyboard?.lock?.(['Escape']).catch(console.warn)
+  else navigator.keyboard?.unlock?.()
   // Esc leaves full screen without the page hearing of the key, as when it
   // releases the mouse; so does going back on a phone. Open the menu for both.
   if (!full && !leavingFullscreen && game && playing() && game.player.running) {

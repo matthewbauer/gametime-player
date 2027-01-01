@@ -359,6 +359,8 @@ tests.push({
     const set = (el) => { full = el; document.dispatchEvent(new Event('fullscreenchange')) }
     Element.prototype.requestFullscreen = async function () { set(this) }
     document.exitFullscreen = async () => set(null)
+    let locked = null
+    Object.defineProperty(navigator, 'keyboard', { value: { lock: async (keys) => { locked = keys }, unlock: () => { locked = null } } })
     let picked = 0
     HTMLInputElement.prototype.click = () => { picked++ }
     globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
@@ -407,8 +409,20 @@ tests.push({
     log['the tenth plays the free game'] = await running() && picked === 1
     key('keydown', 'f', 70); await sleep(200)
     log['F fills the screen'] = full !== null && await running()
+    log['keeping Esc for the menu'] = locked.join() === 'Escape'
+    key('keydown', 'Escape', 27); await sleep(100)
+    log['which it opens, still full'] = menuOpen() && full !== null
+    key('keydown', 'Escape', 27); await sleep(300)
+    key('keydown', 'Escape', 27); await sleep(500)
+    for (let i = 0; i < 5; i++) key('keydown', 'Escape', 27, { repeat: true })
+    log['holding Esc opens the menu once'] = menuOpen() && full !== null
+    key('keyup', 'Escape', 27); await sleep(800)
+    log['letting go in time stays full'] = full !== null
+    key('keydown', 'Escape', 27); await sleep(1200); key('keyup', 'Escape', 27)
+    log['holding it on leaves'] = full === null && await running()
     key('keydown', 'f', 70); await sleep(200)
-    log['and leaves it, without the menu'] = full === null && !menuOpen() && await running()
+    key('keydown', 'f', 70); await sleep(200)
+    log['and leaves it, without the menu'] = full === null && !menuOpen() && await running() && locked === null
     key('keydown', 'Escape', 27); await sleep(300)
     $('eject').click(); $('confirm-yes').click(); await sleep(500)
     drop(new Uint8Array([6, 4]), 'g.fake64'); await sleep(1200)
