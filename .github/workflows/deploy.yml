@@ -17,10 +17,10 @@ jobs:
     env:
       HAS_CLOUDFLARE: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }} # a step's `if` can't look at secrets
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@v32
         with:
           extra_nix_config: |
             extra-substituters = file:///home/runner/nix-cache?trusted=true&priority=10
@@ -29,7 +29,7 @@ jobs:
       # minutes. If something they're built from changed, the closest there is: Nix
       # takes what still fits from it.
       - id: cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/nix-cache
           key: emulators-${{ hashFiles('flake.nix', 'flake.lock', 'sevenzip.c', 'cores/**') }}
@@ -43,7 +43,7 @@ jobs:
           nix eval --json .#packages.x86_64-linux --apply 'p: builtins.attrNames (removeAttrs p [ "default" "site" "browserTests" "gambatte-asmjs" ])' |
             jq -r '.[] | ".#" + .' |
             xargs nix copy --to "file://$HOME/nix-cache?compression=zstd"
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         if: steps.cache.outputs.cache-hit != 'true'
         with:
           path: ~/nix-cache
@@ -56,7 +56,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@4 deploy
       # matthewbauer.us/gametime-player
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 
@@ -72,4 +72,4 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
