@@ -468,7 +468,7 @@ function untar (buffer) {
 
 // Finds the game in what was dropped: the file itself, or the first game in an
 // archive. game.nes.gz is a gzipped .nes; .tgz and .txz are compressed tars.
-async function unpack (filename, data, depth = 0) {
+async function unpack (filename, data) {
   const extension = getExtension(filename)
   if (!data.length) throw new Problem('That file is empty. The download may not have finished.')
   if (settings.extensions[extension]) return { rom: data, extension, name: filename }
@@ -477,8 +477,8 @@ async function unpack (filename, data, depth = 0) {
     case 'zip': return unzip(data)
     case '7z': return un7z(data)
     case 'tar': return untar(data)
-    case 'gz': case 'tgz': return unpack(inner, await gunzip(data), depth + 1)
-    case 'xz': case 'txz': return unpack(inner, await unxz(data), depth + 1)
+    case 'gz': case 'tgz': return unpack(inner, await gunzip(data))
+    case 'xz': case 'txz': return unpack(inner, await unxz(data))
     default: throw new Problem(filename.includes('.') ? `I don't recognise .${extension} files.` : "That file's name has no extension, so I can't tell what it's for.")
   }
 }
@@ -632,12 +632,8 @@ window.addEventListener('hashchange', function () {
 if (loadFromHash()) {
   // the link's game is on its way
 } else if (location.search.length > 1) {
-  let url = location.search.substr(1)
-  const filename = url.split('/').pop()
-  if (settings.urlPrefix && url.startsWith('http')) {
-    url = settings.urlPrefix + url
-  }
-  loadFromUrl(url, filename)
+  const url = location.search.slice(1)
+  loadFromUrl(url, url.split('/').pop())
 } else {
   hide(loading)
   show(draghint)
