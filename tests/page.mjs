@@ -769,6 +769,21 @@ tests.push({
 })
 
 tests.push({
+  name: 'a link that goes back from a tab of its own (gambatte)',
+  hash: (origin) => `#${origin}/fixtures/test.gb##back`,
+  async run () {
+    await started()
+    Object.defineProperty(history, 'length', { value: 1 })
+    let closed = false
+    Object.defineProperty(window, 'closed', { get: () => closed })
+    window.close = () => { closed = true }
+    key('keydown', 'Escape', 27); await sleep(300)
+    $('eject').click(); $('confirm-yes').click(); await sleep(500)
+    return { 'closes it': closed && !document.querySelector('canvas') }
+  }
+})
+
+tests.push({
   name: 'the menu on a phone on its side (fake core)',
   touch: { width: 667, height: 320 },
   async run () {

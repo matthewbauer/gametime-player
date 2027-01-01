@@ -1557,16 +1557,22 @@ $('eject').addEventListener('click', function () {
 
 function leave () {
   if (!goesBack) return toStart()
-  if (history.length === 1 && !document.referrer) return toStart() // nowhere to go
   if (document.fullscreenElement) document.exitFullscreen().catch(console.error)
   stopGame()
   hide(errorScreen)
   hide(menu)
   show(loading)
   // Going back keeps the other page's place. A link that opened a new tab has
-  // nothing to go back to, only the address it came from (often just the site).
-  if (history.length > 1) history.back()
-  else location.href = document.referrer
+  // nothing to go back to, but closing the tab shows the page again. If that isn't
+  // allowed, there's the address it came from (often just the site).
+  if (history.length > 1) {
+    history.back()
+  } else {
+    window.close()
+    if (window.closed) return
+    if (!document.referrer) return toStart()
+    location.href = document.referrer
+  }
   setTimeout(toStart, 2000) // in case that went nowhere
 }
 
