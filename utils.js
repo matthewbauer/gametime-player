@@ -54,6 +54,17 @@ export function genesisTitle (rom) {
   return headerText(data.subarray(0x150, 0x180)) || headerText(data.subarray(0x120, 0x150))
 }
 
+// The CRC-32 of an NES game without its file header, which is how Nestopia knows
+// the games it has details of, as upper case hex.
+export function nesCrc (rom) {
+  let crc = ~0
+  for (let i = 16; i < rom.length; i++) {
+    crc ^= rom[i]
+    for (let bit = 0; bit < 8; bit++) crc = crc >>> 1 ^ (crc & 1 && 0xEDB88320)
+  }
+  return (~crc >>> 0).toString(16).toUpperCase().padStart(8, '0')
+}
+
 // Whether a game is for the Pico, by its file type or by the console its header
 // names: "SEGA PICO", "SEGATOYS PICO" and so on.
 export function isPico (extension, rom) {

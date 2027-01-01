@@ -558,6 +558,18 @@ canvas {
   border-radius: .9em .9em .3em .3em;
 }
 
+.pad-key.c-button {
+  background: #c99a12;
+}
+
+/* A stick, from above. */
+.pad-key.stick {
+  overflow: hidden;
+  width: 1.8em;
+  background: radial-gradient(#ccc 0 38%, #777 40% 46%, #444 48%);
+  color: transparent;
+}
+
 /* The word is still there for screen readers. */
 .pad-key.cross {
   overflow: hidden;
@@ -654,6 +666,10 @@ canvas {
   z-index: 1;
   touch-action: none;
   -webkit-touch-callout: none;
+}
+
+.overlay.no-pointer {
+  cursor: none;
 }
 
 .overlay > * {

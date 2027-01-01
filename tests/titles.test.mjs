@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { forGenesisPlus, genesisTitle, isPico, n64Title, romTitle, snesTitle, tidyTitle } from '../utils.js'
+import { forGenesisPlus, genesisTitle, isPico, n64Title, nesCrc, romTitle, snesTitle, tidyTitle } from '../utils.js'
 
 // A ROM with a header at `at`. `title` is a string or bytes.
 function rom ({ size = 0x10000, at = 0x7FC0, mode = 0x20, title = 'TEST', checksum = true }) {
@@ -112,4 +112,11 @@ test('knows a Pico game, whoever made it', function () {
   const genesisGame = header('SEGA MEGA DRIVE')
   assert.equal(forGenesisPlus('md', genesisGame), genesisGame)
   assert.equal(isPico('md', new Uint8Array(3)), false)
+})
+
+test('checksums NES games without the header', function () {
+  const rom = new Uint8Array(16 + 9)
+  put(rom, 0, 'NES header here!')
+  put(rom, 16, '123456789')
+  assert.equal(nesCrc(rom), 'CBF43926')
 })

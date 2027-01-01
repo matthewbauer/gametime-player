@@ -3,7 +3,7 @@ import JSZip from './vendor/jszip.js'
 import localForage from './vendor/localforage.js'
 import { Core } from './retro.js'
 import { Player, GameRejected } from './player.js'
-import { batteryFile, batteryFromFile, forGenesisPlus, getExtension, hasBattery, isPico, parseOverlay, romTitle, tidyTitle } from './utils.js'
+import { batteryFile, batteryFromFile, forGenesisPlus, getExtension, hasBattery, isPico, nesCrc, parseOverlay, romTitle, tidyTitle } from './utils.js'
 
 const settings = await fetch('settings.json').then((response) => response.json())
 
@@ -44,17 +44,21 @@ const FORMATS = Object.keys(settings.extensions).concat(ARCHIVES).map((ext) => '
 // Cores can have their own key map, list of controls and button colours
 // (settings.controls). Genesis Plus GX, for one, reads Genesis A, B and C from
 // the libretro Y, B and A buttons, so its A key has to press libretro Y.
-function setControls (core, extension) {
-  const controls = settings.controls[core] || {}
+const keysFor = (core) => ({ ...settings.keys, ...settings.controls[core]?.keys })
+
+function showControls () {
+  const controls = settings.controls[game.name] || {}
   const labels = controls.labels || settings.controls.default.labels
+  let list = labels[game.extension] || labels.default
+  if (game.player.hasMouse) list = [['Left button', 'click'], ['Right button', 'right-click']]
+  else if (gunInUse()) list = [['Gun', 'click'], ...list]
   const table = $('controls')
   table.textContent = ''
-  for (const [button, key] of labels[extension] || labels.default) {
+  for (const [button, key] of list) {
     const row = table.insertRow()
     drawButtons(row.insertCell(), button, controls.colors)
     drawKeys(row.insertCell(), key)
   }
-  return { ...settings.keys, ...controls.keys }
 }
 
 // Puts each word in `cell` as a small picture of a button or key.
@@ -77,6 +81,8 @@ function drawButtons (cell, label, colors = {}) {
   else if (isLetters(words)) draw(cell, words, 'pad-key')
   else if (['Start', 'Select', 'Pause', 'Mode'].includes(label)) draw(cell, words, 'pad-key pill')
   else if (label === 'D-pad') draw(cell, [label], 'pad-key cross')
+  else if (label === 'Control stick') draw(cell, [label], 'pad-key stick')
+  else if (label === 'C buttons') draw(cell, ['\u2191', '\u2190', '\u2193', '\u2192'], 'pad-key c-button') // in the order of their keys, I J K L
   else cell.textContent = label
   for (const el of cell.children) if (colors[el.textContent]) el.style.background = colors[el.textContent]
 }
@@ -115,12 +121,20 @@ function showError (message, { restart = false, retry = false } = {}) {
   }
 }
 
+// What's playing goes in the tab's title. (The last character asks for the plain
+// symbol, not an emoji.)
+const pageTitle = document.title
+function nameTab () {
+  document.title = game ? `${game.player.running ? '\u25b6' : '\u23f8'}\ufe0e ${game.title} | gametime-player` : pageTitle
+}
+
 function stopGame () {
   clearInterval(autosaver)
   if (game) {
     game.player.destroy()
     game.canvas.remove()
     game = null
+    nameTab()
   }
   overlay.textContent = ''
   overlayButtons = []
@@ -304,7 +318,10 @@ async function play (rom, extension, title) {
     coreVersion: player.core.systemInfo().version.trim(),
     battery: player.readBattery(),
     snapshotAt: Date.now(),
-    keys: setControls(name, extension)
+    keys: keysFor(name),
+    extension,
+    system: settings.systems[isPico(extension, rom) ? 'pco' : extension] || '',
+    zapper: name === 'nestopia' && settings.zapperGames.includes(nesCrc(rom))
   }
   if (layouts) createOverlay(player.hasMouse ? mouseLayouts(layouts) : layouts, overlayPath.replace(/[^/]*$/, ''))
   hide(loading)
@@ -312,6 +329,7 @@ async function play (rom, extension, title) {
   show(menuButton)
   autosaver = setInterval(autosave, 1000)
   game.player.start()
+  nameTab()
 }
 
 // "Games/Super Mario Land (World).gb" -> "Super Mario Land (World)"
@@ -820,10 +838,19 @@ function pictureAt (x, y) {
   return { x: px, y: py, inside: Math.abs(px) <= 1 && Math.abs(py) <= 1, perX: across / width, perY: canvas.height / height }
 }
 
+// Every NES game gets asked about a light gun, so go by Nestopia's list for those.
+// The other cores only ask when there is one.
+function gunInUse () {
+  return game.name === 'nestopia' ? game.zapper : game.player.usesGun
+}
+
 function onGamePointer (event) {
   if (!game || !game.player.running) return
   const { player } = game
   const at = pictureAt(event.clientX, event.clientY)
+  // The emulators draw a crosshair for a gun, so the mouse's own pointer is in
+  // the way of it.
+  overlay.classList.toggle('no-pointer', at.inside && gunInUse())
   if (event.type === 'pointerdown' && gamePointer === null) {
     const onButton = touches.get(event.pointerId)?.size > 0
     // A gun can shoot beside the picture; many games reload that way.
@@ -897,6 +924,9 @@ function openMenu (navigating) {
   menu.classList.remove('closing')
   menu.classList.toggle('navigating', Boolean(navigating))
   $('game-title').textContent = game.title
+  $('game-system').textContent = game.system && game.system + ' \u00b7 '
+  showControls()
+  nameTab()
   setMuteLabel()
   $('options').classList.remove('behind')
   hide($('confirm'))
@@ -925,6 +955,7 @@ function resume () {
   show(menuButton)
   game.player.ignoreHeldButtons()
   game.player.start()
+  nameTab()
 }
 
 function toggleMenu (navigating) {

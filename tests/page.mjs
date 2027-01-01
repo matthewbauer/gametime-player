@@ -369,6 +369,7 @@ tests.push({
     const md5 = await md5Of(new Uint8Array([1, 2, 3]).buffer)
     await lf.removeItem(md5)
     $('eject').click(); $('confirm-yes').click(); await sleep(500)
+    log['the tab has its own title back'] = /ROMs in Your Browser/.test(document.title)
     log['back at the start, with nothing running'] = vis('draghint') && !vis('menu') && !document.querySelector('canvas') && !(await running())
     log['the link is gone from the address'] = location.hash === ''
     const saved = await lf.getItem(md5)
@@ -572,7 +573,9 @@ tests.push({
     drop(new Uint8Array([5, 6]), 'Some Game (USA).fake'); await sleep(1000)
     const log = {}
 
+    log['the tab says what is playing'] = document.title === '\u25b6\ufe0e Some Game (USA) | gametime-player'
     key('keydown', 'Escape', 27); await sleep(300)
+    log['and that it is paused'] = document.title.startsWith('\u23f8')
     log['the picture is scaled up without blurring'] = getComputedStyle(document.querySelector('canvas')).imageRendering === 'pixelated'
     log['title is the file name'] = $('game-title').textContent === 'Some Game (USA)'
     log['resume focused'] = document.activeElement === $('resume')
@@ -1273,6 +1276,12 @@ for (const [file, usesPointer] of [['menacer.md', true], ['segatoys.md', true], 
       const pic = picture()
       window.dispatchEvent(new MouseEvent('contextmenu', { clientX: (pic.left + pic.right) / 2, clientY: (pic.top + pic.bottom) / 2, bubbles: true, cancelable: true }))
       log[usesPointer ? 'goes to the game' : 'opens the menu'] = menuOpen() === !usesPointer
+      const gun = file === 'menacer.md'
+      if (!menuOpen()) key('keydown', 'Escape', 27)
+      log['the controls mention a gun if there is one'] = ($('controls').rows[0].cells[0].textContent === 'Gun') === gun
+      $('resume').click(); await sleep(300)
+      mouse('pointermove', (pic.left + pic.right) / 2, (pic.top + pic.bottom) / 2)
+      log['whose crosshair replaces the pointer'] = (getComputedStyle($('overlay')).cursor === 'none') === gun
       return log
     }
   })
