@@ -538,6 +538,18 @@ tests.push({
     $('eject').click(); $('confirm-yes').click(); await sleep(500)
     location.hash = '#https://example.com/game.bin#Some%20Game.fake'; await sleep(1200)
     log['a title can say what kind of game it is'] = document.querySelectorAll('canvas').length === 1 && !vis('error')
+    // Links that an app has changed.
+    for (const [hash, url, title] of [
+      ['#https://example.com/%231.fake%23%23refresh', 'https://example.com/%231.fake', '#1'],
+      ['#https://example.com/a.fake%23A%20Game%23refresh%2Cback', 'https://example.com/a.fake', 'A Game'],
+      ['#https://example.com/Game%20%232.fake', 'https://example.com/Game%20%232.fake', 'Game #2']
+    ]) {
+      $('eject').click(); $('confirm-yes').click(); await sleep(500)
+      fetched.length = 0
+      location.hash = hash; await sleep(1200)
+      key('keydown', 'Escape', 27); await sleep(200)
+      log[hash] = fetched.join() === url && $('game-title').textContent === title || fetched.join() + ' ' + $('game-title').textContent
+    }
     $('eject').click(); $('confirm-yes').click(); await sleep(500)
     fetched.length = 0
     location.hash = '#https://github.com/some/games/blob/main/b.fake##refresh'; await sleep(1200)
@@ -752,7 +764,7 @@ tests.push({
 
 tests.push({
   name: 'a link that goes back (gambatte)',
-  hash: (origin) => `#${origin}/fixtures/test.gb##back`,
+  hash: (origin) => `#${origin}/fixtures/test.gb%23%23back`, // as some apps change it
   async run () {
     const log = { 'plays': await started() }
     let went = 0

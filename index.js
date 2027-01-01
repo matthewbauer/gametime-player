@@ -666,8 +666,11 @@ async function loadShared () {
 }
 
 function loadFromHash () {
-  const [url, title, after = ''] = location.hash.slice(1).split('#')
-  const options = after.split(',')
+  // Some apps turn every # but the first into %23. One can be in a file's name as
+  // well, so only put them back when the link ends in something we know.
+  const link = location.hash.slice(1).replace(/^([^#]*?)(?:%23|#)((?:(?!%23)[^#])*)%23((?:back|refresh)(?:(?:,|%2C)(?:back|refresh))*)$/i, '$1#$2#$3')
+  const [url, title, after = ''] = link.split('#')
+  const options = decode(after).split(',')
   if (url === 'shared') {
     loadShared()
     return true
