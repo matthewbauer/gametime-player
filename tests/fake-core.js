@@ -7,6 +7,7 @@
 //   crash    throw from retro_run
 //   reject   refuse to load the game
 //   badSave  refuse to load a save state
+//   rumble   [strong, weak]: how hard to shake the first gamepad, 0-65535
 //   readsPointer  read the mouse and pointer every frame
 //   readsGun  read a light gun in the second port every frame
 //   rotation  ask (with SET_ROTATION) for the picture turned this many quarter
@@ -82,6 +83,14 @@ export default async function createCore () {
       st.runs++
       if (st.crash) throw new Error('fake crash')
       cb.poll()
+      if (st.rumble) {
+        if (!st.setRumble) {
+          const p = m._malloc(4)
+          cb.env(23, p) // GET_RUMBLE_INTERFACE
+          st.setRumble = table[dv.getInt32(p, true) - 1]
+        }
+        st.rumble.forEach((strength, effect) => st.setRumble(0, effect, strength))
+      }
       st.input = [...Array(16)].map((_, id) => cb.input(0, 1, 0, id) ? 1 : 0)
       // Like a Sega Pico game: where the pen is and the mouse buttons, wheel
       // and movement. Only when a test asks, since reading them changes what

@@ -75,6 +75,7 @@ const ENV = {
   SET_VARIABLES: 16,
   GET_VARIABLE_UPDATE: 17,
   SET_SUPPORT_NO_GAME: 18,
+  GET_RUMBLE_INTERFACE: 23,
   GET_LOG_INTERFACE: 27,
   GET_SAVE_DIRECTORY: 31,
   SET_SYSTEM_AV_INFO: 32,
@@ -164,6 +165,7 @@ export class Core {
     this.onInputState = () => 0
     this.onLog = (level, message) => console[LOG_LEVELS[level] || 'log'](message)
     this.onAvInfo = () => {}
+    this.onRumble = () => {} // (port, effect, strength): effect 0 is the strong motor, 1 the weak; strength 0-65535
     this.hwRender = null // set if the core asks to draw with WebGL
     this.rotation = 0 // quarter turns counter-clockwise the core wants its picture shown at
 
@@ -218,6 +220,13 @@ export class Core {
         return 1
       case ENV.GET_LOG_INTERFACE:
         m.setValue(data, this.logFunction, '*')
+        return 1
+      case ENV.GET_RUMBLE_INTERFACE:
+        this.rumbleFunction ??= m.addFunction((port, effect, strength) => {
+          this.onRumble(port, effect, strength & 0xffff)
+          return 1
+        }, 'iiii')
+        m.setValue(data, this.rumbleFunction, '*')
         return 1
       case ENV.GET_LANGUAGE:
         m.setValue(data, 0, 'i32') // English

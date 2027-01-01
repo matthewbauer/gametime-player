@@ -76,11 +76,13 @@ export class Player {
     this.usesGun = false // whether it has asked about a light gun
     this.hasMouse = false // whether a mouse is plugged in instead of the first gamepad
     this.usesSticks = false // whether it has asked about analog sticks
+    this.rumble = [] // for each port: the motors' strength, and what the gamepad was last told
 
     core.onVideo = this.videoRefresh
     core.onAudio = this.audioSampleBatch
     core.onInputPoll = this.inputPoll
     core.onInputState = this.inputState
+    core.onRumble = this.setRumble
     core.onAvInfo = (avInfo) => {
       this.frameTime = 1000 / avInfo.fps
       if (core.hwRender) this.sizeHwCanvas()
@@ -286,6 +288,7 @@ export class Player {
     mouse.wheel = 0
     if (this.isPico) this.turnPages()
     const pads = navigator.getGamepads ? [...navigator.getGamepads()] : []
+    this.sendRumble(pads)
     if (this.padsHeld) {
       if (pads.some((pad) => pad && pad.buttons.some((button) => button.pressed))) {
         this.pads = []
@@ -294,6 +297,37 @@ export class Player {
       this.padsHeld = false
     }
     this.pads = pads
+  }
+
+  setRumble = (port, effect, strength) => {
+    const motors = this.rumble[port] ??= { now: [0, 0], peak: [0, 0], sent: 0, on: false }
+    motors.now[effect] = strength / 0xffff
+    motors.peak[effect] = Math.max(motors.peak[effect], motors.now[effect])
+  }
+
+  // Games switch the motor on and off as fast as every frame, which is too much
+  // for a gamepad. Tell it ten times a second, going by the strongest since the last
+  // time, with effects long enough to run into each other.
+  sendRumble (pads) {
+    const now = performance.now()
+    this.rumble.forEach(function (motors, port) {
+      if (now - motors.sent < 100) return
+      const [strongMagnitude, weakMagnitude] = motors.peak
+      const on = strongMagnitude > 0 || weakMagnitude > 0
+      motors.peak = [...motors.now]
+      if (!on && !motors.on) return
+      motors.sent = now
+      motors.on = on
+      const actuator = pads[port]?.vibrationActuator
+      const done = on ? actuator?.playEffect?.('dual-rumble', { duration: 200, strongMagnitude, weakMagnitude }) : actuator?.reset?.()
+      done?.catch(() => {}) // not every gamepad has motors
+    })
+  }
+
+  stopRumble () {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : []
+    this.rumble.forEach((motors, port) => { if (motors.on) pads[port]?.vibrationActuator?.reset?.()?.catch(() => {}) })
+    this.rumble = []
   }
 
   // Ignore gamepad buttons until they're all let go, so the A press that
@@ -450,6 +484,7 @@ export class Player {
     if (!this.running) return
     this.running = false
     cancelAnimationFrame(this.requestID)
+    this.stopRumble()
     this.audio.suspend().catch(() => {})
   }
 
