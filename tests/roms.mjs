@@ -261,6 +261,25 @@ export function tic80 () {
   return new Uint8Array([5, code.length & 0xFF, code.length >> 8, 0, ...code])
 }
 
+// A Game & Watch game: a tar file with a Lua program, main.bs, that paints the
+// screen red. That's packed with a code for each Lua word, but there's also one
+// for text as it is, up to a zero.
+export function gameAndWatch () {
+  const code = `local image = system.newimage()
+image.picture.data = string.pack('>I2I2I4', 480, 320, 0) .. ('\\0'):rep(4 * 320) ..
+  string.pack('>I2I2I2', 1, 1, 0x8000 | 480) .. string.pack('>I2', 0xF800):rep(480)
+system.setbackground(image.picture)
+return function() return true end
+`
+  const bits = '111' + [...ascii32(code), 0].map((byte) => byte.toString(2).padStart(8, '0')).join('') + '11011111111111001001011' // text, end
+  const program = bits.match(/.{1,8}/g).map((byte) => parseInt(byte.padEnd(8, '0'), 2))
+  const { rom } = bytes(512 + Math.ceil(program.length / 512) * 512 + 1024)
+  ascii(rom, 'main.bs', 0)
+  ascii(rom, program.length.toString(8).padStart(11, '0'), 124)
+  rom.set(program, 512)
+  return rom
+}
+
 // Keeps telling the first controller's Rumble Pak to shake, if it has one. The
 // program is where a cartridge's boot code goes, which the console copies to
 // 0xA4000040 and runs; the data after it is at 0xA4000200.
@@ -352,6 +371,7 @@ export const all = {
   'test.prg': c64,
   'test.xex': atari800,
   'test.tic': tic80,
+  'test.mgw': gameAndWatch,
   'rumble.z64': n64RumblePak,
   'card.z64': n64MemoryCard
 }

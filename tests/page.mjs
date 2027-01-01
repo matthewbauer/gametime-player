@@ -139,6 +139,23 @@ async function drawsYellow () {
   }
   return false
 }
+// Waits up to ten seconds for a good part of the picture to be this colour.
+async function shows (colour) {
+  const canvas = document.querySelector('canvas')
+  for (let i = 0; i < 50; i++) {
+    const clock = fakeFrames(); await clock.settle()
+    clock.tick(1000 / 60)
+    const context = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d')
+    context.drawImage(canvas, 0, 0)
+    clock.restore()
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+    let count = 0
+    for (let at = 0; at < data.length; at += 4) if (colour.every((value, j) => Math.abs(data[at + j] - value) <= 8)) count++
+    if (count > data.length / 4 / 100) return true
+    await sleep(100)
+  }
+  return false
+}
 const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
 const centre = (el) => { const box = el.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2] }
 // A finger on the touch screen, at x, y in page pixels.
@@ -284,7 +301,16 @@ tests.push({
     Element.prototype.requestFullscreen = async function () { if (refuse) throw new TypeError('no'); set(this) }
     document.exitFullscreen = async () => set(null)
     globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
-    const log = { 'offered only where it works': vis('fullscreen') === document.fullscreenEnabled }
+    const log = { 'offered where it works': vis('fullscreen') }
+    // The page again, in a frame that isn't allowed to.
+    const frame = document.createElement('iframe')
+    frame.allow = "fullscreen 'none'"
+    frame.src = location.pathname
+    document.body.append(frame)
+    const inFrame = (id) => frame.contentDocument?.getElementById(id)?.classList.contains('hidden')
+    for (let i = 0; i < 100 && inFrame('draghint') !== false; i++) await sleep(100)
+    log['and not where it does not'] = inFrame('draghint') === false && inFrame('fullscreen') === true
+    frame.remove()
     $('fullscreen').classList.remove('hidden')
     drop(new Uint8Array([1, 2, 3]), 'game.fake'); await sleep(1000)
     const open = async () => { $('menu-button').click(); await sleep(300) }
@@ -550,6 +576,9 @@ tests.push({
     drop(new Uint8Array([1, 2, 3]), 'notes.txt'); await sleep(300)
     check('unsupported file: message, no save options', vis('error') && /don't recognise .txt files/.test($('error-message').textContent) && !vis('clear-save'))
     $('try-another').click(); await sleep(100)
+    drop(new Uint8Array([1, 2, 3]), 'notes'); await sleep(300)
+    check('no extension: says so', vis('error') && /has no extension/.test($('error-message').textContent))
+    $('try-another').click(); await sleep(100)
 
     drop(new Uint8Array(0), 'game.fake'); await sleep(300)
     check('empty file: says so', /file is empty/.test($('error-message').textContent))
@@ -713,7 +742,7 @@ tests.push({
     key('keydown', 'Escape', 27); await sleep(300)
     log['the menu says so'] = $('eject').textContent === 'go back'
     $('eject').click(); $('confirm-yes').click(); await sleep(500)
-    log['leaving goes back'] = history.length === 1 || went === 1
+    log['leaving goes back'] = went === 1
     log['and the game is gone'] = !document.querySelector('canvas')
     for (let i = 0; i < 50 && !vis('draghint'); i++) await sleep(100)
     log['or to the start, if that went nowhere'] = vis('draghint') && !vis('loading') && location.hash === ''
@@ -999,31 +1028,53 @@ const coreFixtures = {
   'test.prg': 'vice_x64',
   'test.xex': 'atari800',
   'test.tic': 'tic80',
+  'test.mgw': 'gw',
   // Downloaded by flake.nix: krom's public-domain N64 demo, and Gridlee, which
   // its rights holder lets MAME's developers give away.
   'cube.z64': 'mupen64plus_next',
   'gridlee.zip': 'mame2003_plus'
 }
 
+// A colour in the picture, for the programs that draw one. The others leave the
+// screen blank, so for those it's only that frames keep coming.
+const colours = {
+  'test.vec': [255, 255, 255],
+  'test.z80': [197, 0, 0],
+  'test.prg': [132, 69, 58],
+  'test.xex': [90, 40, 0],
+  'test.tic': [48, 52, 109],
+  'test.mgw': [255, 0, 0],
+  'cube.z64': [255, 230, 0],
+  'gridlee.zip': [255, 85, 16]
+}
+
 for (const [file, core] of Object.entries(coreFixtures)) {
   tests.push({
     name: `${core} runs ${file}`,
-    args: { file, core },
-    async run ({ file, core }) {
+    args: { file, core, colour: colours[file] },
+    async run ({ file, core, colour }) {
       await ready()
+      let drawn = 0
+      const { drawArrays } = WebGL2RenderingContext.prototype
+      WebGL2RenderingContext.prototype.drawArrays = function (...args) { drawn++; return drawArrays.apply(this, args) }
       const data = await fixture(file)
       drop(data, file)
       const ok = await started()
-      const canvas = document.querySelector('canvas')
+      let draws = false
       let snapshot = null
       if (ok) {
+        const before = drawn
+        await frames(10)
+        draws = colour ? await shows(colour) : drawn > before
         $('menu-button').click(); await sleep(400)
         snapshot = await (await storage()).getItem(await md5Of(data.buffer))
       }
       return {
         'plays': ok || 'error: ' + $('error-message').textContent,
-        'draws frames': ok && canvas.width > 0 && !(canvas.width === 300 && canvas.height === 150),
-        'snapshot saved, tagged with the core': Boolean(snapshot && snapshot.core === core && (await snapshotState(snapshot)).length > 0)
+        [colour ? 'draws its picture' : 'draws frames']: draws,
+        ...(core === 'gw' // which has no save states
+          ? { 'no snapshot': snapshot === null }
+          : { 'snapshot saved, tagged with the core': Boolean(snapshot && snapshot.core === core && (await snapshotState(snapshot)).length > 0) })
       }
     }
   })
@@ -1710,7 +1761,8 @@ for (const [device, touch] of [['landscape phone', true], ['portrait phone', { w
   tests.push({
     name: `mouse buttons for touch (snes9x, ${device})`,
     touch,
-    async run () {
+    args: { device },
+    async run ({ device }) {
       await ready()
       const { Player } = await import('./player.js')
       const { pointerState, placeCursor } = Player.prototype
@@ -1737,13 +1789,21 @@ for (const [device, touch] of [['landscape phone', true], ['portrait phone', { w
       const leftHeld = mouseButtons[2] === 1 && mouseButtons[3] === 0
       await sleep(100)
       log['a held button sinks'] = left.getBoundingClientRect().top - right.getBoundingClientRect().top === 7
-      // The other hand drags on the picture meanwhile.
+      touch('pointerup', 1, ...centre(left))
+      touch('pointerdown', 1, ...centre(right)); await frames(6)
+      log['the right button is the right button'] = mouseButtons[2] === 0 && mouseButtons[3] === 1
+      touch('pointerup', 1, ...centre(right))
+      log['the left button is the left button'] = leftHeld
+      if (device !== 'landscape phone') return log // the rest is the same on all of them
+
+      // The other hand drags on the picture while one holds the button.
+      touch('pointerdown', 1, ...centre(left)); await frames(6)
       const cursor = () => { const view = new DataView(player.core.memory(2).slice().buffer); return [view.getInt16(0x04DC, true), view.getInt16(0x04DE, true)] }
       const at = (x, y) => [pic.left + (pic.right - pic.left) * x, pic.top + (pic.bottom - pic.top) * y]
       const near = ([x, y], wantX, wantY) => (Math.abs(x - wantX) <= 1 && Math.abs(y - wantY) <= 1) || `${x}, ${y}`
       touch('pointerdown', 2, ...at(0.25, 0.75)); await frames(6)
       log['the cursor goes to the finger'] = near(cursor(), 64, 167)
-      log['with the button still held'] = leftHeld && mouseButtons[2] === 1
+      log['with the button still held'] = mouseButtons[2] === 1
       const went = [0, 0]
       Player.prototype.pointerState = function (device, index, id) {
         const value = pointerState.call(this, device, index, id)
@@ -1761,9 +1821,6 @@ for (const [device, touch] of [['landscape phone', true], ['portrait phone', { w
       log['and anywhere if it has none, as on the title screen'] = near(cursor(), 128, 56)
       touch('pointerup', 2, ...at(0.5, 0.25))
       touch('pointerup', 1, ...centre(left))
-      touch('pointerdown', 1, ...centre(right)); await frames(6)
-      log['the right button is the right button'] = mouseButtons[2] === 0 && mouseButtons[3] === 1
-      touch('pointerup', 1, ...centre(right))
       return log
     }
   })
