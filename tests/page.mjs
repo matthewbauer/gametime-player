@@ -197,7 +197,8 @@ tests.push({
       'help shows on focus': hiddenAtFirst && shownOnFocus,
       'help, about and source links leave the file picker alone': !pickerOpened,
       'SOURCES.txt is there': (await fetch($('sources').href)).ok,
-      'about page is there': about.ok
+      'about page is there': about.ok,
+      'and links to every free game': (await fetch('settings.json').then((response) => response.json())).freeGames.every(({ title, url, type }) => aboutText.includes(`href="./#${url}#${encodeURIComponent(type ? title + '.' + type : title)}"`))
     }
   }
 })

@@ -32,6 +32,11 @@
             code { color: #bbb; }
             .play { display: inline-block; margin: .5em 0; padding: .4em 1em; border: 1px solid #444; border-radius: 6px; color: #ddd; text-decoration: none; }
             .play:hover { border-color: #888; }
+            .games { list-style: none; padding: 0; }
+            .games svg { width: 1em; height: 1em; fill: currentColor; vertical-align: -.1em; }
+            .play-game, .source { display: inline-block; padding: .2em .3em; }
+            .source { color: #999; }
+            .source:hover { color: #ddd; }
         </style>
     </head>
     <body>
@@ -43,49 +48,49 @@
         <p><a class="play" href="./">play a game</a></p>
 
         <h2>Try one</h2>
-        <p>No game at hand? The start page offers one of these, picked at random. They're free, with their source published by the people who made them:</p>
-        <ul>
-            <li><a href="https://github.com/SimonLarsen/tobutobugirl-dx">Tobu Tobu Girl Deluxe</a> by Tangram Games (Game Boy)</li>
-            <li><a href="https://github.com/pinobatch/libbet">Libbet and the Magic Floor</a> by Damian Yerrick (Game Boy)</li>
-            <li><a href="https://github.com/AntonioND/ucity">µCity</a> by AntonioND (Game Boy Color)</li>
-            <li><a href="https://github.com/NovaSquirrel/NovaTheSquirrel">Nova the Squirrel</a> by NovaSquirrel (NES)</li>
-            <li><a href="https://github.com/GValiente/butano/tree/master/games/varooom-3d">Varooom 3D</a> by GValiente (GBA)</li>
-            <li><a href="https://github.com/snesdev0815/SNES-SuperBossGaiden">Super Boss Gaiden</a> by Chrono Moogle and Dieter von Laser (SNES)</li>
-            <li><a href="https://github.com/sikthehedgehog/miniplanets">Miniplanets</a> by Sik (Genesis)</li>
-            <li><a href="https://github.com/sikthehedgehog/dragon">Dragon's Castle</a> by Sik (Genesis)</li>
-            <li><a href="https://github.com/junkatana/tuxemon-md-port">Tuxemon</a> by the Tuxemon community and Junkatana (Genesis)</li>
-            <li><a href="https://github.com/danbolt/LunarAssault64">Lunar Assault 64</a> by danbolt (Nintendo 64)</li>
+        <p>No game at hand? The start page offers one of these, picked at random. They're free, and the people who made them publish the source:</p>
+        <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="github" viewBox="0 0 16 16"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></symbol></svg>
+        <ul class="games">
+            <li><a class="play-game" href="./#https://github.com/gbdev/database/blob/85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/tobutobugirldeluxe/tobudx.gb#Tobu%20Tobu%20Girl%20Deluxe" aria-label="play Tobu Tobu Girl Deluxe"><svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg></a> Tobu Tobu Girl Deluxe by Tangram Games (Game Boy) <a class="source" href="https://github.com/SimonLarsen/tobutobugirl-dx" aria-label="Tobu Tobu Girl Deluxe's source on GitHub"><svg viewBox="0 0 16 16"><use href="#github"/></svg></a></li>
+            <li><a class="play-game" href="./#https://github.com/gbdev/database/blob/85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/libbet/libbet.gb#Libbet%20and%20the%20Magic%20Floor" aria-label="play Libbet and the Magic Floor"><svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg></a> Libbet and the Magic Floor by Damian Yerrick (Game Boy) <a class="source" href="https://github.com/pinobatch/libbet" aria-label="Libbet and the Magic Floor's source on GitHub"><svg viewBox="0 0 16 16"><use href="#github"/></svg></a></li>
+            <li><a class="play-game" href="./#https://github.com/gbdev/database/blob/85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/ucity/ucity.gbc#%C2%B5City" aria-label="play µCity"><svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg></a> µCity by AntonioND (Game Boy Color) <a class="source" href="https://github.com/AntonioND/ucity" aria-label="µCity's source on GitHub"><svg viewBox="0 0 16 16"><use href="#github"/></svg></a></li>
+            <li><a class="play-game" href="./#https://github.com/nesdev-org/homebrew-db/blob/35b4297bb5c53b40b627529a7211d5d45ed920d8/entries/novathesquirrel/nova.nes#Nova%20the%20Squirrel" aria-label="play Nova the Squirrel"><svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg></a> Nova the Squirrel by NovaSquirrel (NES) <a class="source" href="https://github.com/NovaSquirrel/NovaTheSquirrel" aria-label="Nova the Squirrel's source on GitHub"><svg viewBox="0 0 16 16"><use href="#github"/></svg></a></li>
+            <li><a class="play-game" href="./#https://github.com/gbadev-org/games/blob/5959586dbc2faf0e4e60351bc5761242ebccae2d/entries/varooom3d/varooom-3d.gba#Varooom%203D" aria-label="play Varooom 3D"><svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg></a> Varooom 3D by GValiente (GBA) <a class="source" href="https://github.com/GValiente/butano/tree/master/games/varooom-3d" aria-label="Varooom 3D's source on GitHub"><svg viewBox="0 0 16 16"><use href="#github"/></svg></a></li>
+            <li><a class="play-game" href="./#https://github.com/retrobrews/snes-games/blob/2329cb432b4cad13aa6a9d2ad0699c771780b378/superbossgaiden.sfc#Super%20Boss%20Gaiden" aria-label="play Super Boss Gaiden"><svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg></a> Super Boss Gaiden by Chrono Moogle and Dieter von Laser (SNES) <a class="source" href="https://github.com/snesdev0815/SNES-SuperBossGaiden" aria-label="Super Boss Gaiden's source on GitHub"><svg viewBox="0 0 16 16"><use href="#github"/></svg></a></li>
+            <li><a class="play-game" href="./#https://github.com/sikthehedgehog/miniplanets/blob/0ac9c395289cc5d0837c96d45e61a27300e8eebc/Miniplanets%20REMIX%20Ver%20(REV04).bin#Miniplanets.md" aria-label="play Miniplanets"><svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg></a> Miniplanets by Sik (Genesis) <a class="source" href="https://github.com/sikthehedgehog/miniplanets" aria-label="Miniplanets's source on GitHub"><svg viewBox="0 0 16 16"><use href="#github"/></svg></a></li>
+            <li><a class="play-game" href="./#https://github.com/junkatana/tuxemon-md-port/blob/4cbb9a4b67e1b768414dbd8f6ac6e3c2c6b51819/tuxemon.bin#Tuxemon.md" aria-label="play Tuxemon"><svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg></a> Tuxemon by the Tuxemon community and Junkatana (Genesis) <a class="source" href="https://github.com/junkatana/tuxemon-md-port" aria-label="Tuxemon's source on GitHub"><svg viewBox="0 0 16 16"><use href="#github"/></svg></a></li>
+            <li><a class="play-game" href="./#https://github.com/danbolt/LunarAssault64/blob/989889e3ffe586713193739d32b0a2b50060190d/release/lunar_assault_64_1_1_NTSC.n64#Lunar%20Assault%2064" aria-label="play Lunar Assault 64"><svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg></a> Lunar Assault 64 by danbolt (Nintendo 64) <a class="source" href="https://github.com/danbolt/LunarAssault64" aria-label="Lunar Assault 64's source on GitHub"><svg viewBox="0 0 16 16"><use href="#github"/></svg></a></li>
         </ul>
 
         <h2>Systems and file types</h2>
         <table>
             <tr><th>System</th><th>File types</th><th>Emulator</th></tr>
-            <tr><td>Game Boy, Game Boy Color</td><td><code>.gb .gbc</code></td><td>Gambatte</td></tr>
-            <tr><td>Game Boy Advance</td><td><code>.gba</code></td><td>mGBA</td></tr>
-            <tr><td>NES</td><td><code>.nes</code></td><td>Nestopia</td></tr>
-            <tr><td>SNES</td><td><code>.smc .sfc .fig .swc</code></td><td>Snes9x</td></tr>
-            <tr><td>Nintendo 64</td><td><code>.n64 .z64 .v64</code></td><td>Mupen64Plus-Next</td></tr>
-            <tr><td>Genesis / Mega Drive, Master System, Game Gear, Pico</td><td><code>.gen .md .smd .sms .gg .pco</code></td><td>Genesis Plus GX</td></tr>
-            <tr><td>32X</td><td><code>.32x</code></td><td>PicoDrive</td></tr>
-            <tr><td>PC Engine / TurboGrafx-16</td><td><code>.pce</code></td><td>Beetle PCE Fast</td></tr>
-            <tr><td>Atari 2600</td><td><code>.a26</code></td><td>Stella 2014</td></tr>
-            <tr><td>Atari 7800</td><td><code>.a78</code></td><td>ProSystem</td></tr>
-            <tr><td>Atari 400/800/XL/XE</td><td><code>.atr .xfd .xex .car .atx .dcm</code></td><td>Atari800</td></tr>
-            <tr><td>Neo Geo Pocket (Color)</td><td><code>.ngp .ngc</code></td><td>Beetle NeoPop</td></tr>
-            <tr><td>WonderSwan (Color)</td><td><code>.ws .wsc</code></td><td>Beetle WonderSwan</td></tr>
-            <tr><td>Virtual Boy</td><td><code>.vb .vboy</code></td><td>Beetle VB</td></tr>
-            <tr><td>Pokémon Mini</td><td><code>.min</code></td><td>PokeMini</td></tr>
-            <tr><td>Game &amp; Watch</td><td><code>.mgw</code></td><td>gw</td></tr>
-            <tr><td>Vectrex</td><td><code>.vec</code></td><td>vecx</td></tr>
-            <tr><td>ZX Spectrum</td><td><code>.tzx .tap .z80 .sna .szx</code></td><td>Fuse</td></tr>
-            <tr><td>Commodore 64</td><td><code>.d64 .t64 .prg .crt .g64</code></td><td>VICE</td></tr>
-            <tr><td>TIC-80</td><td><code>.tic</code></td><td>TIC-80</td></tr>
-            <tr><td>Arcade (MAME 0.78 romsets)</td><td><code>.zip</code></td><td>MAME 2003-Plus</td></tr>
+            <tr><td>Game Boy, Game Boy Color</td><td><code>.gb .gbc</code></td><td><a href="https://github.com/sinamas/gambatte">Gambatte</a></td></tr>
+            <tr><td>Game Boy Advance</td><td><code>.gba</code></td><td><a href="https://mgba.io">mGBA</a></td></tr>
+            <tr><td>NES</td><td><code>.nes</code></td><td><a href="http://0ldsk00l.ca/nestopia/">Nestopia</a></td></tr>
+            <tr><td>SNES</td><td><code>.smc .sfc .fig .swc</code></td><td><a href="https://www.snes9x.com">Snes9x</a></td></tr>
+            <tr><td>Nintendo 64</td><td><code>.n64 .z64 .v64</code></td><td><a href="https://github.com/libretro/mupen64plus-libretro-nx">Mupen64Plus-Next</a></td></tr>
+            <tr><td>Genesis / Mega Drive, Master System, Game Gear, Pico</td><td><code>.gen .md .smd .sms .gg .pco</code></td><td><a href="https://github.com/ekeeke/Genesis-Plus-GX">Genesis Plus GX</a></td></tr>
+            <tr><td>32X</td><td><code>.32x</code></td><td><a href="https://notaz.gp2x.de/pico.php">PicoDrive</a></td></tr>
+            <tr><td>PC Engine / TurboGrafx-16</td><td><code>.pce</code></td><td><a href="https://mednafen.github.io">Beetle PCE Fast</a></td></tr>
+            <tr><td>Atari 2600</td><td><code>.a26</code></td><td><a href="https://stella-emu.github.io">Stella 2014</a></td></tr>
+            <tr><td>Atari 7800</td><td><code>.a78</code></td><td><a href="https://github.com/libretro/prosystem-libretro">ProSystem</a></td></tr>
+            <tr><td>Atari 400/800/XL/XE</td><td><code>.atr .xfd .xex .car .atx .dcm</code></td><td><a href="https://atari800.github.io">Atari800</a></td></tr>
+            <tr><td>Neo Geo Pocket (Color)</td><td><code>.ngp .ngc</code></td><td><a href="https://mednafen.github.io">Beetle NeoPop</a></td></tr>
+            <tr><td>WonderSwan (Color)</td><td><code>.ws .wsc</code></td><td><a href="https://mednafen.github.io">Beetle WonderSwan</a></td></tr>
+            <tr><td>Virtual Boy</td><td><code>.vb .vboy</code></td><td><a href="https://mednafen.github.io">Beetle VB</a></td></tr>
+            <tr><td>Pokémon Mini</td><td><code>.min</code></td><td><a href="https://sourceforge.net/projects/pokemini/">PokeMini</a></td></tr>
+            <tr><td>Game &amp; Watch</td><td><code>.mgw</code></td><td><a href="https://github.com/libretro/gw-libretro">gw</a></td></tr>
+            <tr><td>Vectrex</td><td><code>.vec</code></td><td><a href="https://github.com/jhawthorn/vecx">vecx</a></td></tr>
+            <tr><td>ZX Spectrum</td><td><code>.tzx .tap .z80 .sna .szx</code></td><td><a href="https://fuse-emulator.sourceforge.net">Fuse</a></td></tr>
+            <tr><td>Commodore 64</td><td><code>.d64 .t64 .prg .crt .g64</code></td><td><a href="https://vice-emu.sourceforge.io">VICE</a></td></tr>
+            <tr><td>TIC-80</td><td><code>.tic</code></td><td><a href="https://tic80.com">TIC-80</a></td></tr>
+            <tr><td>Arcade (MAME 0.78 romsets)</td><td><code>.zip</code></td><td><a href="https://github.com/libretro/mame2003-plus-libretro">MAME 2003-Plus</a></td></tr>
         </table>
         <p>Games can also be inside a .zip, .7z, .gz or .xz file.</p>
 
         <h2>Controls</h2>
-        <p>Keyboard, gamepad, or phone or tablet works. On most systems the keyboard works like this:</p>
+        <p>Play with a keyboard, a gamepad or a touch screen. On most systems the keyboard works like this:</p>
         <table>
             <tr><th>Button</th><th>Key</th></tr>
             <tr><td>A B X Y</td><td>A B X Y keys</td></tr>
@@ -126,6 +131,6 @@
         game. Your place is automatically saved.</p>
 
         <h2>Source</h2>
-        <p>The code is available at <a href="https://github.com/matthewbauer/gametime-player">GitHub</a>. Each emulator is built from source with Nix, and <a href="vendor/SOURCES.txt">SOURCES.txt</a> lists each license and the exact source it came from. Snes9x, Genesis Plus GX, PicoDrive and MAME 2003-Plus are free for non-commercial use only.</p>
+        <p>The code is on <a href="https://github.com/matthewbauer/gametime-player">GitHub</a>. Each emulator is built from source with Nix, and <a href="vendor/SOURCES.txt">SOURCES.txt</a> lists each license and the exact source it came from. Snes9x, Genesis Plus GX, PicoDrive and MAME 2003-Plus are free for non-commercial use only.</p>
     </body>
 </html>
