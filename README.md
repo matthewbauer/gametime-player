@@ -6,10 +6,6 @@ A super simple JavaScript based libretro frontend.
 
 **[Play it now](https://gpemu.com/)**: drop a ROM on the page. Runs Game Boy, GBA, NES, SNES, N64, Genesis and more in the browser, with no install.
 
-## Demo
-
-A running demo is available at https://gpemu.com/.
-
 ## Cores
 
 | System | Core |
