@@ -19,6 +19,9 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
+    env: # for the last step; here so that it can tell whether they're set
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,3 +33,11 @@ jobs:
           path: _site
       - id: deploy
         uses: actions/deploy-pages@v4
+      # The same site at gpemu.com (wrangler.jsonc), once the repository has these
+      # secrets. Cloudflare can't build it itself: that takes Nix, and a while.
+      - name: deploy to Cloudflare
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: |
+          chmod -R u+w _site
+          echo '/ /index.html 200' > _site/_redirects
+          nix run --inputs-from . nixpkgs#wrangler -- deploy

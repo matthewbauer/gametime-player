@@ -1,0 +1,19 @@
+// The Cloudflare copy of the site, at gpemu.com. The deploy workflow builds the
+// site into _site and runs `wrangler deploy`; there's no Worker code, only files.
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "gametime-player",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./_site",
+    // Keep about.html at about.html, like GitHub Pages. That leaves / without a
+    // page, which the _redirects file the workflow adds takes care of.
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "routes": [
+    { "pattern": "gpemu.com", "custom_domain": true },
+    { "pattern": "www.gpemu.com", "custom_domain": true }
+  ],
+  "workers_dev": false
+}

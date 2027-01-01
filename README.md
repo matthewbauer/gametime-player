@@ -89,6 +89,11 @@ nix build '.?submodules=1#site'   # the overlays are a git submodule
 cp -rL result <somewhere to publish>
 ```
 
+Pushing to `master` does that with GitHub Actions, and publishes to GitHub Pages.
+It also publishes to Cloudflare (`wrangler.jsonc`, for gpemu.com) if the
+repository has the secrets `CLOUDFLARE_API_TOKEN` (made from Cloudflare's "Edit
+Cloudflare Workers" template) and `CLOUDFLARE_ACCOUNT_ID`.
+
 Other useful commands:
 
 ```sh
