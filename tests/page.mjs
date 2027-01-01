@@ -643,6 +643,46 @@ tests.push({
 })
 
 tests.push({
+  name: 'gamepad extras (fake core)',
+  touch: true,
+  async run () {
+    await ready()
+    const st = globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
+    const { pad, press, tap } = gamepad()
+    const log = {}
+    let demos = 0
+    $('demo').addEventListener('click', (event) => { event.preventDefault(); demos++ })
+    for (let i = 0; i < 9; i++) await tap(i % 4)
+    const early = demos
+    await tap(2)
+    log['ten presses on the start screen play the free game'] = early === 0 && demos === 1
+
+    const shakes = []
+    pad.vibrationActuator = { playEffect: async (type, how) => { shakes.push(how) }, reset: async () => { shakes.push('stop') } }
+    drop(new Uint8Array([1, 2, 3]), 'game.fakesnes'); await started()
+    const until = async (test) => { for (let i = 0; i < 50 && !test(); i++) await sleep(100); return Boolean(test()) }
+    log['no rumble until the game asks'] = shakes.length === 0
+    st.rumble = [0xffff, 0]
+    log['rumbles'] = await until(() => shakes.some((how) => how.strongMagnitude === 1 && how.weakMagnitude === 0))
+    st.rumble = [0, 0]
+    log['and stops'] = await until(() => shakes.at(-1) === 'stop')
+
+    const a = [...document.querySelectorAll('#overlay [data-ids="1"]')].find((el) => el.checkVisibility())
+    press(1, true); await frames()
+    const lit = a.classList.contains('pressed')
+    press(1, false); await frames()
+    log['touch buttons show what the gamepad presses'] = lit && !a.classList.contains('pressed')
+
+    await tap(10); await sleep(200)
+    log['clicking a stick opens the menu'] = menuOpen()
+    press(0, true); await frames(2)
+    log['and A pushes the button in'] = $('resume').classList.contains('pushed')
+    press(0, false); await sleep(300)
+    return log
+  }
+})
+
+tests.push({
   name: 'the menu on a phone on its side (fake core)',
   touch: { width: 667, height: 320 },
   async run () {

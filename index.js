@@ -799,6 +799,7 @@ function createOverlayElement (button, prefix) {
 // meet. A button a finger already holds reaches further (rangeMod), so it
 // doesn't drop when the finger drifts.
 const touches = new Map() // pointer id -> the buttons it holds
+let padsBefore = {} // the gamepad buttons that were down when last checked
 let overlayKeys = new Set() // the gamepad buttons the overlay holds down
 
 function insideButton (button, x, y, reach) {
@@ -857,7 +858,10 @@ function onOverlayPointer (event) {
 function updateOverlayKeys () {
   const pressed = new Set()
   for (const buttons of touches.values()) for (const button of buttons) pressed.add(button)
-  for (const button of overlayButtons) button.el.classList.toggle('pressed', pressed.has(button) && !button.stick)
+  for (const button of overlayButtons) {
+    const onPad = button.ids.length > 0 && button.ids.every((id) => padsBefore[id])
+    button.el.classList.toggle('pressed', (pressed.has(button) || onPad) && !button.stick)
+  }
   const keys = new Set([...pressed].flatMap((button) => button.ids))
   if (game) {
     for (const id of overlayKeys) if (!keys.has(id)) game.player.keys[id] = false
@@ -1149,6 +1153,15 @@ function menuBack () {
 
 menu.addEventListener('pointermove', () => menu.classList.remove('navigating'))
 
+// Buttons push in when a finger or the mouse presses them (:active). Do it for
+// gamepads and keys too.
+menu.addEventListener('click', function (event) {
+  const button = event.target.closest('button')
+  if (!button) return
+  button.classList.add('pushed')
+  setTimeout(() => button.classList.remove('pushed'), 120)
+})
+
 window.addEventListener('keydown', function (event) {
   if (!menuOpen()) return
   const step = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[event.key]
@@ -1187,9 +1200,10 @@ window.addEventListener('keydown', function (event) {
 
 // Gamepads: Home, or Select+Start held for a second, opens the menu. (Not a
 // plain Select+Start press: some games use it, like the GBA Pokémon soft
-// reset.) In the menu the D-pad or stick moves, A chooses and B goes back.
-const PAD = { A: 0, B: 1, SELECT: 8, START: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15, HOME: 16 }
-let padsBefore = {}
+// reset.) Apple's systems keep Home for themselves, so clicking a stick does it
+// too, in games that don't use the sticks. In the menu the D-pad or stick moves,
+// A chooses and B goes back.
+const PAD = { A: 0, B: 1, SELECT: 8, START: 9, LEFT_STICK: 10, RIGHT_STICK: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15, HOME: 16 }
 let comboSince = null
 
 function readPads () {
@@ -1207,11 +1221,17 @@ function readPads () {
 
 function pollPads (now) {
   requestAnimationFrame(pollPads)
-  const down = game && playing() ? readPads() : {}
+  const starting = !hidden(draghint)
+  const down = starting || (game && playing()) ? readPads() : {}
   const before = padsBefore
   const pressed = (button) => down[button] && !before[button]
   padsBefore = down
+  if (starting) {
+    for (const button in down) if (pressed(button)) countPress()
+    return
+  }
   if (!game || !playing()) return
+  const menuPressed = pressed(PAD.HOME) || (!game.player.usesSticks && (pressed(PAD.LEFT_STICK) || pressed(PAD.RIGHT_STICK)))
   if (menuOpen()) {
     if (pressed(PAD.UP)) moveFocus(0, -1)
     if (pressed(PAD.DOWN)) moveFocus(0, 1)
@@ -1219,10 +1239,12 @@ function pollPads (now) {
     if (pressed(PAD.RIGHT)) moveFocus(1, 0)
     if (pressed(PAD.A) && menu.contains(document.activeElement)) document.activeElement.click()
     if (pressed(PAD.B)) menuBack()
-    if (pressed(PAD.HOME)) resume()
+    if (menuPressed) resume()
     comboSince = Infinity // Select+Start has to be let go before it counts again
   } else if (game.player.running) {
-    if (pressed(PAD.HOME)) openMenu(true)
+    // The touch buttons show what the gamepad presses.
+    if (Object.keys({ ...down, ...before }).some((button) => down[button] !== before[button])) updateOverlayKeys()
+    if (menuPressed) openMenu(true)
     if (down[PAD.SELECT] && down[PAD.START]) {
       if (comboSince === null) comboSince = now
       else if (now - comboSince > 1000) {
@@ -1485,8 +1507,8 @@ for (const id of ['about', 'sources', 'help', 'help-text', 'demo']) {
   $(id).addEventListener('click', (event) => event.stopPropagation())
 }
 
-// Enter opens the file picker too. And anyone just hitting keys to see what
-// happens gets the free game after ten.
+// Enter opens the file picker too. And anyone just hitting keys, or a gamepad's
+// buttons, to see what happens gets the free game after ten.
 let keysHit = 0
 window.addEventListener('keydown', function (event) {
   if (hidden(draghint) || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
@@ -1497,11 +1519,16 @@ window.addEventListener('keydown', function (event) {
   } else if (event.key === '?') {
     if (document.activeElement === $('help')) $('help').blur()
     else $('help').focus({ focusVisible: true }) // which shows its tooltip
-  } else if (event.key.length === 1 && ++keysHit === 10) {
-    keysHit = 0
-    $('demo').click()
+  } else if (event.key.length === 1) {
+    countPress()
   }
 })
+
+function countPress () {
+  if (++keysHit < 10) return
+  keysHit = 0
+  $('demo').click()
+}
 
 // So does anyone who keeps moving the mouse about for twelve seconds without
 // clicking or dragging anything.

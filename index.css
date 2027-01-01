@@ -448,6 +448,15 @@ canvas {
   font-size: .8em;
 }
 
+.tile svg, .primary {
+  transition: scale .08s;
+}
+
+.tile:active svg, .tile.pushed svg, .primary:active, .primary.pushed {
+  scale: .82;
+}
+
+
 .tile:hover, .tile:focus-visible, .menu.navigating .tile:focus,
 .tile[aria-expanded="true"] {
   color: #fff;
