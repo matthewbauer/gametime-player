@@ -58,6 +58,9 @@ second `#` if you like:
 If the file's name doesn't say what kind of game it is, add that to the title:
 `#https://example.com/game.bin#My%20Game.md` is a Genesis game.
 
+Add `#back` after the title, and leaving the game goes back to the page the link was
+on. Without a title that's `#https://example.com/game.gb##back`.
+
 A small game can be in the link itself, in base64, with its type at the end of the
 title. No internet is needed. Chrome allows links of up to 2 MB, Firefox 1 MB.
 

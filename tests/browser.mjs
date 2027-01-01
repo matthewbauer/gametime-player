@@ -178,7 +178,7 @@ async function runTest (test) {
     let carry = test.args
     for (const step of steps) {
       const loaded = waitFor('Page.loadEventFired', sessionId)
-      await send('Page.navigate', { url: base }, sessionId)
+      await send('Page.navigate', { url: base + (test.hash?.(new URL(base).origin) ?? '') }, sessionId)
       await loaded
       const expression = `(async () => {\n${helpers}\nreturn await (${asFunction(step)})(${JSON.stringify(carry ?? null)})\n})()`
       const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, timeout: 120000 }, sessionId)

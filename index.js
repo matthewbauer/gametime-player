@@ -116,6 +116,7 @@ function showError (message, { restart = false, retry = false } = {}) {
   hide($('clear-save'))
   $('retry').classList.toggle('hidden', !retry)
   show(errorScreen)
+  $('try-another').textContent = goesBack ? 'go back' : 'try another game'
   $(retry ? 'retry' : 'try-another').focus({ focusVisible: true }) // for Enter
   // Restarting from the in-game save means setting the snapshot aside, so only
   // offer it when there is one.
@@ -567,7 +568,9 @@ function loadFromUrl (url, filename) {
 // Links can name a game to play: index.html#https://example.com/game.gb (or ?
 // instead of #). A second # gives it a nicer title than its file name:
 // #https://example.com/game.gb#My%20Game. The site it's on has to allow other
-// pages to fetch it (CORS).
+// pages to fetch it (CORS). "back" after a third # makes leaving the game go back
+// to the page the link was on: #https://example.com/game.gb##back.
+let goesBack = false
 function decode (text) {
   try {
     return decodeURIComponent(text)
@@ -590,7 +593,8 @@ function offerFreeGame () {
 offerFreeGame()
 
 function loadFromHash () {
-  const [url, title] = location.hash.slice(1).split('#')
+  const [url, title, after] = location.hash.slice(1).split('#')
+  goesBack = after === 'back'
   // A small game can be in the link itself, with its type at the end of the title:
   // #data:;base64,AAAA#My%20Game.gb, or .gb.gz if it's compressed.
   if (url.startsWith('data:')) {
@@ -613,7 +617,9 @@ function loadFromHash () {
 
 // Following such a link on the drop screen only changes the hash.
 window.addEventListener('hashchange', function () {
-  if (!hidden(draghint)) loadFromHash()
+  if (hidden(draghint)) return
+  loadFromHash()
+  goesBack = false // the page before is this one
 })
 
 if (loadFromHash()) {
@@ -1047,6 +1053,7 @@ function openMenu (navigating) {
   menu.classList.remove('closing')
   menu.classList.toggle('navigating', Boolean(navigating))
   $('game-title').textContent = game.title
+  $('eject').querySelector('span').textContent = goesBack ? 'go back' : 'new game'
   showControls()
   nameTab()
   setMuteLabel()
@@ -1404,7 +1411,7 @@ $('retry').addEventListener('click', function () {
   playOrFail(lastGame.rom, lastGame.extension, lastGame.title)
 })
 
-$('try-another').addEventListener('click', toStart)
+$('try-another').addEventListener('click', leave)
 
 // Full screen, for browsers that let a page do that. iPhones only let videos.
 if (document.fullscreenEnabled) show($('fullscreen'))
@@ -1447,7 +1454,28 @@ document.addEventListener('fullscreenchange', function () {
 
 $('eject').addEventListener('click', function () {
   // Opening the menu saved the game as well, but be sure it's finished.
-  ask(this, 'Choose another game?', 'Your current place is saved to your browser.', 'new game', false, () => save(true).then(toStart))
+  const [question, answer] = goesBack ? ['Leave the game?', 'go back'] : ['Choose another game?', 'new game']
+  ask(this, question, 'Your current place is saved to your browser.', answer, false, () => save(true).then(leave))
+})
+
+function leave () {
+  if (!goesBack) return toStart()
+  if (history.length === 1 && !document.referrer) return toStart() // nowhere to go
+  if (document.fullscreenElement) document.exitFullscreen().catch(console.error)
+  stopGame()
+  hide(errorScreen)
+  hide(menu)
+  show(loading)
+  // Going back keeps the other page's place. A link that opened a new tab has
+  // nothing to go back to, only the address it came from (often just the site).
+  if (history.length > 1) history.back()
+  else location.href = document.referrer
+  setTimeout(toStart, 2000) // in case that went nowhere
+}
+
+// Coming forward again, browsers may show the page as it was left: without a game.
+window.addEventListener('pageshow', function (event) {
+  if (event.persisted && goesBack && !game) location.reload()
 })
 
 function toStart () {
@@ -1456,6 +1484,8 @@ function toStart () {
   hide(errorScreen)
   hide(menu)
   history.replaceState(null, '', location.pathname)
+  goesBack = false
+  hide(loading)
   keysHit = 0
   mouseMoved = 0
   offerFreeGame()

@@ -683,6 +683,24 @@ tests.push({
 })
 
 tests.push({
+  name: 'a link that goes back (gambatte)',
+  hash: (origin) => `#${origin}/fixtures/test.gb##back`,
+  async run () {
+    const log = { 'plays': await started() }
+    let went = 0
+    history.back = () => { went++ }
+    key('keydown', 'Escape', 27); await sleep(300)
+    log['the menu says so'] = $('eject').textContent === 'go back'
+    $('eject').click(); $('confirm-yes').click(); await sleep(500)
+    log['leaving goes back'] = history.length === 1 || went === 1
+    log['and the game is gone'] = !document.querySelector('canvas')
+    for (let i = 0; i < 50 && !vis('draghint'); i++) await sleep(100)
+    log['or to the start, if that went nowhere'] = vis('draghint') && !vis('loading') && location.hash === ''
+    return log
+  }
+})
+
+tests.push({
   name: 'the menu on a phone on its side (fake core)',
   touch: { width: 667, height: 320 },
   async run () {
