@@ -14,7 +14,11 @@ const PATIENCE = 2000 // ms without hearing anything before using the copy
 const usingCopies = new Set()
 
 self.addEventListener('fetch', function (event) {
-  if (event.request.method === 'GET') event.respondWith(answer(event))
+  const { method, cache, url } = event.request
+  if (method !== 'GET') return
+  // A link can ask for its game to be downloaded every time (index.js, "refresh").
+  if (cache === 'reload' && new URL(url).origin !== self.location.origin) return
+  event.respondWith(answer(event))
 })
 
 // The network's answer if there is one, so the page is up to date. A connection

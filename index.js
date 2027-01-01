@@ -527,11 +527,17 @@ function sourcesOf (url) {
   ]
 }
 
-async function fetchGame (url) {
+const notKept = new Set() // addresses of games to download every time
+
+async function fetchGame (url, refresh) {
   let failure
-  for (const source of sourcesOf(url)) {
+  // jsDelivr can be days behind when a link is to a branch, so it goes last.
+  const sources = refresh ? sourcesOf(url).reverse() : sourcesOf(url)
+  if (refresh) for (const source of sources) notKept.add(new URL(source).href)
+  for (const source of sources) {
     try {
-      const response = await fetch(source)
+      // worker.js leaves "reload" alone.
+      const response = await fetch(source, refresh ? { cache: 'reload' } : undefined)
       if (response.ok) return new Uint8Array(await response.arrayBuffer())
       failure = { source, status: response.status }
     } catch (e) {
@@ -557,11 +563,11 @@ async function whyNot ({ source, status }) {
     : `Couldn't reach ${host}. Check the link and your connection.`
 }
 
-function loadFromUrl (url, filename) {
+function loadFromUrl (url, filename, refresh = false) {
   $('loading-title').textContent = tidyTitle(titleOf(filename))
   hide(draghint)
   show(loading)
-  fetchGame(url)
+  fetchGame(url, refresh)
     .then(function (data) {
       if (/^\s*<(!doctype|html)/i.test(String.fromCharCode(...data.subarray(0, 64)))) throw new Problem('That link goes to a web page, not to a game file.')
       return loadData(filename, data)
@@ -576,7 +582,8 @@ function loadFromUrl (url, filename) {
 // instead of #). A second # gives it a nicer title than its file name:
 // #https://example.com/game.gb#My%20Game. The site it's on has to allow other
 // pages to fetch it (CORS). "back" after a third # makes leaving the game go back
-// to the page the link was on: #https://example.com/game.gb##back.
+// to the page the link was on: #https://example.com/game.gb##back. "refresh" there
+// downloads the game again every time, and "back,refresh" does both.
 let goesBack = false
 function decode (text) {
   try {
@@ -600,8 +607,9 @@ function offerFreeGame () {
 offerFreeGame()
 
 function loadFromHash () {
-  const [url, title, after] = location.hash.slice(1).split('#')
-  goesBack = after === 'back'
+  const [url, title, after = ''] = location.hash.slice(1).split('#')
+  const options = after.split(',')
+  goesBack = options.includes('back')
   // A small game can be in the link itself, with its type at the end of the title:
   // #data:;base64,AAAA#My%20Game.gb, or .gb.gz if it's compressed.
   if (url.startsWith('data:')) {
@@ -618,7 +626,7 @@ function loadFromHash () {
   const typed = name && settings.extensions[getExtension(name)]
   const file = !name ? filename : typed ? name : name + '.' + getExtension(filename)
   linkedTitle = name ? titleOf(file) : null
-  loadFromUrl(url, file)
+  loadFromUrl(url, file, options.includes('refresh'))
   return true
 }
 
@@ -652,7 +660,7 @@ if (navigator.serviceWorker) {
     }
     const keepAll = (urls) => navigator.serviceWorker.ready.then(() => urls.forEach((url) => keep(url).catch(console.warn)))
     keepAll([location.pathname, 'about.html'])
-    new PerformanceObserver((list) => keepAll(list.getEntries().map((entry) => entry.name).filter((url) => url.startsWith('http'))))
+    new PerformanceObserver((list) => keepAll(list.getEntries().map((entry) => entry.name).filter((url) => url.startsWith('http') && !notKept.has(url))))
       .observe({ type: 'resource', buffered: true })
   }
 }

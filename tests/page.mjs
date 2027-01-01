@@ -524,6 +524,10 @@ tests.push({
     $('eject').click(); $('confirm-yes').click(); await sleep(500)
     location.hash = '#https://example.com/game.bin#Some%20Game.fake'; await sleep(1200)
     log['a title can say what kind of game it is'] = document.querySelectorAll('canvas').length === 1 && !vis('error')
+    $('eject').click(); $('confirm-yes').click(); await sleep(500)
+    fetched.length = 0
+    location.hash = '#https://github.com/some/games/blob/main/b.fake##refresh'; await sleep(1200)
+    log['refresh gets the raw file from GitHub, as jsDelivr can be behind'] = fetched.join(' ') === 'https://raw.githubusercontent.com/some/games/main/b.fake' && !vis('error')
     return log
   }
 })
@@ -975,6 +979,33 @@ tests.push({
     log['the saved game is used'] = await size() === real
     log['without asking the network'] = performance.now() - start < 1000
     await fetch('/network/fine', { method: 'POST' })
+    return log
+  }
+})
+
+tests.push({
+  name: 'a link that downloads its game every time (gambatte)',
+  hash: (origin) => `#${origin.replace('127.0.0.1', 'localhost')}/fixtures/test.gb##back,refresh`,
+  async run () {
+    const url = location.hash.slice(1).split('#')[0]
+    const log = { 'plays': await started() }
+    const cache = await caches.open('gametime-player')
+    for (let i = 0; i < 50 && !await cache.match('vendor/cores/gambatte.wasm'); i++) await sleep(100)
+    log['the game is not kept'] = Boolean(await cache.match('vendor/cores/gambatte.wasm')) && !await cache.match(url)
+    history.back = () => {}
+    key('keydown', 'Escape', 27); await sleep(300)
+    log['and it goes back too'] = $('eject').textContent === 'go back'
+    $('eject').click(); $('confirm-yes').click(); await sleep(500)
+    await ready()
+
+    // One kept from a link without it, which isn't even a game.
+    for (let i = 0; i < 50 && !navigator.serviceWorker.controller; i++) await sleep(100)
+    await cache.put(url, new Response('<html>', { headers: { 'content-type': 'application/octet-stream' } }))
+    location.hash = `#${url}`; await sleep(700)
+    log['a plain link gets the one that was kept'] = /a web page/.test($('error-message').textContent)
+    $('try-another').click(); await sleep(100)
+    location.hash = `#${url}##refresh`; await sleep(100)
+    log['this one gets a new one'] = await started()
     return log
   }
 })
