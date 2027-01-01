@@ -1,8 +1,8 @@
-# gametime-player
+# gpemu
 
 A super simple JavaScript based libretro frontend.
 
-[![The gametime-player drop screen](screenshot.png)](https://gpemu.com/)
+[![The gpemu start screen](screenshot.png)](https://gpemu.com/)
 
 **[Play it now](https://gpemu.com/)**: drop a ROM on the page. Runs Game Boy, GBA, NES, SNES, N64, Genesis and more in the browser, with no install.
 

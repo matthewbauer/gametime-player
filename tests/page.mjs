@@ -650,7 +650,7 @@ tests.push({
     drop(new Uint8Array([5, 6]), 'Some Game (USA).fake'); await sleep(1000)
     const log = {}
 
-    log['the tab says what is playing'] = document.title === '\u25b6\ufe0e Some Game (USA) | gametime-player'
+    log['the tab says what is playing'] = document.title === '\u25b6\ufe0e Some Game (USA) | gpemu'
     key('keydown', 'Escape', 27); await sleep(300)
     log['and that it is paused'] = document.title.startsWith('\u23f8')
     log['the picture is scaled up without blurring'] = getComputedStyle(document.querySelector('canvas')).imageRendering === 'pixelated'

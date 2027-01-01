@@ -130,7 +130,7 @@ function showError (message, { restart = false, retry = false } = {}) {
 // symbol, not an emoji.)
 const pageTitle = document.title
 function nameTab () {
-  document.title = game ? `${game.player.running ? '\u25b6' : '\u23f8'}\ufe0e ${game.title} | gametime-player` : pageTitle
+  document.title = game ? `${game.player.running ? '\u25b6' : '\u23f8'}\ufe0e ${game.title} | gpemu` : pageTitle
 }
 
 function stopGame () {
