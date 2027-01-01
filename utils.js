@@ -84,9 +84,21 @@ export function forGenesisPlus (extension, rom) {
 // The title in an N64 cartridge's header. Dumps come in three byte orders,
 // which the first byte tells apart.
 export function n64Title (rom) {
+  const bytes = n64Header(rom, 0x20, 20)
+  return bytes && headerText(bytes)
+}
+
+// The checksum in the header, which tells N64 games and their versions apart, as
+// upper case hex.
+export function n64Crc (rom) {
+  const bytes = n64Header(rom, 0x10, 4)
+  return bytes && Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase()
+}
+
+function n64Header (rom, start, length) {
   const swap = { 0x80: 0, 0x37: 1, 0x40: 3 }[rom[0]]
   if (swap === undefined || rom.length < 0x40) return null
-  return headerText(Uint8Array.from({ length: 20 }, (_, i) => rom[(0x20 + i) ^ swap]))
+  return Uint8Array.from({ length }, (_, i) => rom[(start + i) ^ swap])
 }
 
 // The title in the ROM itself, for the cores whose systems have good ones.

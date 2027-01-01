@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { forGenesisPlus, genesisTitle, isPico, n64Title, nesCrc, romTitle, snesTitle, tidyTitle } from '../utils.js'
+import { forGenesisPlus, genesisTitle, isPico, n64Crc, n64Title, nesCrc, romTitle, snesTitle, tidyTitle } from '../utils.js'
 
 // A ROM with a header at `at`. `title` is a string or bytes.
 function rom ({ size = 0x10000, at = 0x7FC0, mode = 0x20, title = 'TEST', checksum = true }) {
@@ -119,4 +119,12 @@ test('checksums NES games without the header', function () {
   put(rom, 0, 'NES header here!')
   put(rom, 16, '123456789')
   assert.equal(nesCrc(rom), 'CBF43926')
+})
+
+test('n64Crc reads the checksum in any byte order', () => {
+  const z64 = new Uint8Array(0x1000)
+  z64.set([0x80, 0x37, 0x12, 0x40])
+  z64.set([0x0a, 0xB4, 0xC5, 0xD6], 0x10)
+  for (const swap of [0, 1, 3]) assert.equal(n64Crc(z64.map((_, i) => z64[i ^ swap])), '0AB4C5D6')
+  assert.equal(n64Crc(new Uint8Array(0x1000)), null)
 })

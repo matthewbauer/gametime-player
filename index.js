@@ -3,7 +3,7 @@ import JSZip from './vendor/jszip.js'
 import localForage from './vendor/localforage.js'
 import { Core } from './retro.js'
 import { Player, GameRejected } from './player.js'
-import { batteryFile, batteryFromFile, forGenesisPlus, getExtension, hasBattery, isPico, nesCrc, parseOverlay, romTitle, tidyTitle } from './utils.js'
+import { batteryFile, batteryFromFile, forGenesisPlus, getExtension, hasBattery, isPico, n64Crc, nesCrc, parseOverlay, romTitle, tidyTitle } from './utils.js'
 
 const settings = await fetch('settings.json').then((response) => response.json())
 
@@ -260,6 +260,13 @@ function download (data, filename) {
 
 let linkedTitle = null // a title a link gave, which beats the one in the ROM
 
+// An N64 controller holds a memory card or a Rumble Pak, and the emulator puts in
+// a card. These games rumble and save to the cartridge, so they don't need one.
+function rumblePak (name, rom) {
+  if (name !== 'mupen64plus_next' || !settings.rumblePakGames.includes(n64Crc(new Uint8Array(rom)))) return {}
+  return Object.fromEntries([1, 2, 3, 4].map((port) => [`mupen64plus-pak${port}`, 'rumble']))
+}
+
 async function play (rom, extension, title) {
   const name = coreFor(extension)
   const md5 = SparkMD5.ArrayBuffer.hash(rom)
@@ -294,7 +301,7 @@ async function play (rom, extension, title) {
     })
     // MAME finds out which game it is from the file's name, so keep it.
     const romForCore = name === 'genesis_plus_gx' ? forGenesisPlus(extension, rom) : rom
-    player = new Player(canvas, new Core(module, settings.options?.[name]), romForCore, extension, title)
+    player = new Player(canvas, new Core(module, { ...settings.options?.[name], ...rumblePak(name, rom) }), romForCore, extension, title)
     player.isPico = name === 'genesis_plus_gx' && isPico(extension, rom)
     // Before loading a snapshot, so the game never sees a gamepad there.
     for (const { port, device, games, cursors } of settings.controllers?.[name] || []) {

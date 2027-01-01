@@ -29,6 +29,7 @@ const settings = JSON.parse(fs.readFileSync(path.join(site, 'settings.json'), 'u
 Object.assign(settings.extensions, { fake: 'fake', fakegenesis: 'fakegenesis', fakesnes: 'fakesnes', fake64: 'fake64', gone: 'gone' })
 settings.controls.fake64 = settings.controls.mupen64plus_next
 settings.controls.fakegenesis = settings.controls.genesis_plus_gx
+settings.rumblePakGames.push('0000ABCD') // rumble.z64
 settings.overlays.fakesnes = settings.overlays.snes9x
 for (const name of ['overlays', 'overlayKinds', 'overlayKeys']) settings[name].fake64 = settings[name].mupen64plus_next
 

@@ -683,6 +683,27 @@ tests.push({
 })
 
 tests.push({
+  name: 'N64 rumble, unless the game needs a memory card (mupen64plus_next)',
+  async run () {
+    await ready()
+    const { pad } = gamepad()
+    let shakes = 0
+    pad.vibrationActuator = { playEffect: async () => { shakes++ }, reset: async () => {} }
+    const log = {}
+    for (const [file, rumbles] of [['card.z64', false], ['rumble.z64', true]]) {
+      shakes = 0
+      drop(await fixture(file), file)
+      const plays = await started()
+      for (let i = 0; i < (rumbles ? 100 : 20) && !shakes; i++) await sleep(100)
+      log[file] = plays && shakes > 0 === rumbles || `plays ${plays}, shakes ${shakes}`
+      key('keydown', 'Escape', 27); await sleep(300)
+      $('eject').click(); $('confirm-yes').click(); await sleep(500)
+    }
+    return log
+  }
+})
+
+tests.push({
   name: 'a link that goes back (gambatte)',
   hash: (origin) => `#${origin}/fixtures/test.gb##back`,
   async run () {

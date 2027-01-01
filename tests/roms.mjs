@@ -261,6 +261,70 @@ export function tic80 () {
   return new Uint8Array([5, code.length & 0xFF, code.length >> 8, 0, ...code])
 }
 
+// Keeps telling the first controller's Rumble Pak to shake, if it has one. The
+// program is where a cartridge's boot code goes, which the console copies to
+// 0xA4000040 and runs; the data after it is at 0xA4000200.
+function n64Rumble (crc) {
+  const { rom, view } = bytes(0x101000)
+  const words = (at, list) => list.forEach((word, i) => view.setUint32(at + 4 * i, word))
+  words(0, [0x80371240, 0, 0x80000400, 0, crc])
+  ascii(rom, 'TEST N64', 0x20)
+  words(0x40, [
+    0x3C08A480, // lui t0,$A480         serial port registers
+    0x3C09A400, // lui t1,$A400         the data, here
+    0x3C0AA010, // lui t2,$A010         and in main memory
+    0x240B0010, // li t3,16
+    0x8D2C0200, // copy: lw t4,$200(t1)
+    0xAD4C0000, // sw t4,0(t2)
+    0x25290004, // addiu t1,4
+    0x254A0004, // addiu t2,4
+    0x256BFFFF, // addiu t3,-1
+    0x1560FFFA, // bnez t3,copy
+    0x00000000,
+    0x3C09A400, // lui t1,$A400         set up the picture
+    0x3C0AA440, // lui t2,$A440
+    0x240B000E, // li t3,14
+    0x8D2C0240, // video: lw t4,$240(t1)
+    0xAD4C0000, // sw t4,0(t2)
+    0x25290004, // addiu t1,4
+    0x254A0004, // addiu t2,4
+    0x256BFFFF, // addiu t3,-1
+    0x1560FFFA, // bnez t3,video
+    0x00000000,
+    0x3C0D1FC0, // lui t5,$1FC0
+    0x35AD07C0, // ori t5,$07C0         the controllers' memory
+    0x3C0C0010, // send: lui t4,$0010
+    0xAD0C0000, // sw t4,0(t0)
+    0xAD0D0010, // sw t5,$10(t0)        send the command
+    0x8D0C0018, // wait: lw t4,$18(t0)
+    0x318C0003, // andi t4,3
+    0x1580FFFD, // bnez t4,wait
+    0x00000000,
+    0x3C0C0020, // lui t4,$0020
+    0xAD0C0000, // sw t4,0(t0)
+    0xAD0D0004, // sw t5,4(t0)          fetch the answer, which carries it out
+    0x8D0C0018, // wait2: lw t4,$18(t0)
+    0x318C0003, // andi t4,3
+    0x1580FFFD, // bnez t4,wait2
+    0x00000000,
+    0x3C0B0004, // lui t3,4             not too often
+    0x256BFFFF, // rest: addiu t3,-1
+    0x1560FFFE, // bnez t3,rest
+    0x00000000,
+    0x1000FFED, // b send
+    0x00000000
+  ])
+  // Send 35 bytes, get one back: write (3) to $C000 (and its checksum) 32 ones.
+  rom.set([35, 1, 3, 0xC0, 0x1B, ...Array(32).fill(1), 0, 0xFE], 0x200)
+  rom[0x23F] = 1 // there's a command to carry out
+  words(0x240, [0x3202, 0x100000, 320, 2, 0, 0x03E52239, 0x20D, 0xC15, 0x0C150C15, 0x006C02EC, 0x002501FF, 0x000E0204, 0x200, 0x400])
+  return rom
+}
+
+// The browser tests' settings say that the first needs no memory card.
+export const n64RumblePak = () => n64Rumble(0x0000ABCD)
+export const n64MemoryCard = () => n64Rumble(0x0000DCBA)
+
 // file name -> generator, for every core that can run a test program.
 export const all = {
   'test.gb': gb,
@@ -287,5 +351,7 @@ export const all = {
   'test.z80': zxSpectrum,
   'test.prg': c64,
   'test.xex': atari800,
-  'test.tic': tic80
+  'test.tic': tic80,
+  'rumble.z64': n64RumblePak,
+  'card.z64': n64MemoryCard
 }
