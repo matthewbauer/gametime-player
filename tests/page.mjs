@@ -1914,6 +1914,41 @@ tests.push({
 })
 
 tests.push({
+  name: 'the same game in two tabs (fake core)',
+  async run () {
+    await ready()
+    globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
+    const rom = new Uint8Array([1, 2, 3])
+    const other = document.createElement('iframe') // the other tab
+    other.src = location.pathname
+    drop(rom, 'game.fake'); await sleep(1000)
+    const log = { 'plays': await running() }
+    document.body.append(other)
+    const theirs = (id) => other.contentDocument?.getElementById(id)
+    for (let i = 0; i < 100 && theirs('draghint')?.classList.contains('hidden') !== false; i++) await sleep(100)
+    const files = new other.contentWindow.DataTransfer()
+    files.items.add(new other.contentWindow.File([rom], 'game.fake'))
+    other.contentWindow.dispatchEvent(new other.contentWindow.DragEvent('drop', { dataTransfer: files, cancelable: true }))
+    await sleep(1500)
+    log['the new one plays'] = Boolean(other.contentDocument.querySelector('canvas')) && theirs('error').classList.contains('hidden')
+    log['the old one stops, and says why'] = !document.querySelector('canvas') && vis('error') && /another tab/.test($('error-message').textContent) && !(await running())
+    const lf = await storage()
+    const md5 = await md5Of(rom.buffer)
+    await lf.setItem(md5, { core: 'fake', saved: 1, state: new Uint8Array([7, 7, 7]) })
+    $('retry').click(); await sleep(1000)
+    log['and can take it back, from the latest save'] = await running() && !vis('error') && globalThis.__fake.loadedState.join() === '7,7,7'
+    log['which stops the other'] = !other.contentDocument.querySelector('canvas') && !theirs('error').classList.contains('hidden')
+    key('keydown', 'Escape', 27); await sleep(300)
+    $('delete-save').click(); $('confirm-yes').click(); await sleep(1000)
+    log['starting over is not another tab'] = await running() && !vis('error')
+    $('menu-button').click(); await sleep(300)
+    $('eject').click(); $('confirm-yes').click(); await sleep(500)
+    log['leaving lets go'] = (await navigator.locks.query()).held.length === 0 && vis('draghint')
+    return log
+  }
+})
+
+tests.push({
   name: 'sound starts again (fake core)',
   async run () {
     await ready()

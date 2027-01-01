@@ -102,6 +102,9 @@ class CoreDownloadFailed extends Error {}
 // Something wrong that we can explain: the message is for the player.
 class Problem extends Error {}
 
+// Another tab took this game over (see claim).
+class OpenedElsewhere extends Error {}
+
 // The saved snapshot can't be loaded: it's from another emulator, or the
 // core rejected it.
 class SnapshotUnusable extends Error {}
@@ -151,10 +154,41 @@ function stopGame () {
     game = null
     nameTab()
   }
+  release()
   overlay.textContent = ''
   overlayButtons = []
   releaseKeys()
   document.body.classList.remove('overlay-menu', 'portrait-overlay', 'mouse-overlay', 'pico-overlay')
+}
+
+// Two tabs with the same game would save over each other, even with one in the
+// background. So the newest tab takes the game, and the other one stops.
+let holding = null
+
+function claim (md5) {
+  const lock = { lost: false, release () {} }
+  holding = lock
+  if (!navigator.locks) return lock
+  return new Promise(function (resolve) {
+    navigator.locks.request('game ' + md5, { steal: true }, function () {
+      resolve(lock)
+      return new Promise((done) => { lock.release = done })
+    }).catch(function (e) {
+      resolve(lock)
+      if (holding !== lock || e.name !== 'AbortError') return // not ours any more, or locks don't work here
+      lock.lost = true
+      if (!game) return // still loading; play looks at this
+      stopGame()
+      showError(OPENED_ELSEWHERE, { retry: true })
+    })
+  })
+}
+
+const OPENED_ELSEWHERE = 'This game was opened in another tab. Try again to play it here instead.'
+
+function release () {
+  holding?.release()
+  holding = null
 }
 
 // Each game's saves are keyed by the ROM's MD5:
@@ -280,6 +314,7 @@ async function play (rom, extension, title) {
   const name = coreFor(extension)
   const md5 = SparkMD5.ArrayBuffer.hash(rom)
   lastGame = { rom, extension, md5, title }
+  const lock = await claim(md5) // before reading the saves
   const headerTitle = romTitle(name, new Uint8Array(rom))
   // Some well-known games have bad names for themselves, like SUPER MARIOWORLD.
   const ownTitle = settings.niceTitles?.[name]?.[headerTitle?.toUpperCase()] || headerTitle
@@ -328,6 +363,7 @@ async function play (rom, extension, title) {
         throw new SnapshotUnusable(e.message)
       }
     }
+    if (lock.lost) throw new OpenedElsewhere()
   } catch (e) {
     if (player) player.destroy()
     canvas.remove()
@@ -363,7 +399,10 @@ const titleOf = (filename) => filename.split(/[\\/]/).pop().replace(/\.[^.]*$/, 
 function playOrFail (rom, extension, title) {
   return play(rom, extension, title).catch(function (e) {
     console.error(e)
-    if (e instanceof GameRejected) {
+    release()
+    if (e instanceof OpenedElsewhere) {
+      showError(OPENED_ELSEWHERE, { retry: true })
+    } else if (e instanceof GameRejected) {
       showError(extension === 'zip'
         ? "There's no game I recognise in that zip."
         : `The ${settings.systems[extension] || extension} emulator rejected that game. The file might be damaged, or for another system.`)
