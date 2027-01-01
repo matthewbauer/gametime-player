@@ -30,6 +30,9 @@ async function answer ({ request, clientId, resultingClientId }) {
   const ours = new URL(request.url).origin === self.location.origin
   const options = ours ? { cache: 'no-cache' } : undefined
   if (copy && usingCopies.has(page)) return copy
+  // Everything from elsewhere is a game someone linked to. Those don't change, so
+  // one we have is good. (A web page isn't a game: it's an error, or a login.)
+  if (copy && !ours && !/^text\/html/.test(copy.headers.get('content-type'))) return copy
   try {
     const response = copy ? await arrives(request, options) : await fetch(request, options)
     if (response.ok) cache.put(request, response.clone()).catch(console.warn)

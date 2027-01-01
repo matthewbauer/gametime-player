@@ -70,7 +70,10 @@ const server = http.createServer(function (request, response) {
     response.writeHead(404)
     return response.end()
   }
-  response.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream', 'cache-control': 'max-age=600' }) // like GitHub Pages
+  // Cached for 10 minutes, like on GitHub Pages. Fixtures can be fetched from
+  // localhost too, which is another site than 127.0.0.1.
+  const shared = url.startsWith('/fixtures/') ? { 'access-control-allow-origin': '*' } : {}
+  response.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream', 'cache-control': 'max-age=600', ...shared })
   if (network === 'stalls' || network === 'trickles') {
     const data = fs.readFileSync(file)
     const half = Math.ceil(data.length / 2)

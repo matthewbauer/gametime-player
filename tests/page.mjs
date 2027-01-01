@@ -835,6 +835,28 @@ tests.push({
 })
 
 tests.push({
+  name: 'a linked game is only downloaded once',
+  async run () {
+    await ready()
+    await navigator.serviceWorker.ready
+    for (let i = 0; i < 50 && !navigator.serviceWorker.controller; i++) await sleep(100)
+    const cache = await caches.open('gametime-player')
+    const url = `http://localhost:${location.port}/fixtures/test.gb`
+    const size = async () => (await (await fetch(url, { cache: 'no-store' })).arrayBuffer()).byteLength
+    await cache.put(url, new Response('<html>', { headers: { 'content-type': 'text/html' } }))
+    const real = (await fixture('test.gb')).length
+    const log = { 'a saved web page is not taken for the game': await size() === real }
+    for (let i = 0; i < 50 && /html/.test((await cache.match(url)).headers.get('content-type')); i++) await sleep(100)
+    await fetch('/network/silent', { method: 'POST' })
+    const start = performance.now()
+    log['the saved game is used'] = await size() === real
+    log['without asking the network'] = performance.now() - start < 1000
+    await fetch('/network/fine', { method: 'POST' })
+    return log
+  }
+})
+
+tests.push({
   name: 'a slow network still brings updates',
   async run () {
     await ready()
