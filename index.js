@@ -486,7 +486,7 @@ async function unpack (filename, data) {
     case 'tar': return untar(data)
     case 'gz': case 'tgz': return unpack(inner, await gunzip(data))
     case 'xz': case 'txz': return unpack(inner, await unxz(data))
-    default: throw new Problem(filename.includes('.') ? `I don't recognise .${extension} files.` : "That file's name has no extension, so I can't tell what it's for.")
+    default: throw new Problem(filename.includes('.') ? `Files with .${extension} ending aren't recognized.` : "That file's name has no extension, so I can't tell what it's for.")
   }
 }
 
@@ -496,7 +496,7 @@ function loadData (filename, buffer) {
   hide(draghint)
   show(loading)
   return unpack(filename, buffer).then(function ({ rom, extension, name }) {
-    if (!rom) throw new Problem(`There's no game I recognise in that .${getExtension(filename)} file.`)
+    if (!rom) throw new Problem(`No game is recognized in the .${getExtension(filename)} file.`)
     return playOrFail(rom, extension, titleOf(name || filename))
   }).catch(function (e) {
     console.error(e)
