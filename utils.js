@@ -131,8 +131,10 @@ export function batteryFromFile (data, size) {
 }
 
 // RetroArch overlay .cfg files are plain `key = value` lines. Each file has
-// numbered layouts; we use the ones named "landscape" and "portrait".
-export function parseOverlay (text) {
+// numbered layouts; we use the ones named "landscape" and "portrait", or with
+// `kind` "3-button", "3-button-landscape" and "3-button-portrait". `keys` says what
+// some buttons press, for cores that read them differently from RetroArch.
+export function parseOverlay (text, kind, keys = {}) {
   const values = {}
   for (const line of text.split(/\r?\n/)) {
     const match = line.match(/^\s*([^=]+?)\s*=\s*(.*?)\s*$/)
@@ -140,8 +142,8 @@ export function parseOverlay (text) {
   }
   const layouts = {}
   for (let i = 0; i < Number(values.overlays); i++) {
-    const name = values[`overlay${i}_name`]
-    if (name !== 'landscape' && name !== 'portrait') continue
+    const name = ['landscape', 'portrait'].find((name) => values[`overlay${i}_name`] === (kind ? kind + '-' + name : name))
+    if (!name) continue
     const buttons = []
     const rangeMod = Number(values[`overlay${i}_range_mod`] || 1)
     for (let j = 0; j < Number(values[`overlay${i}_descs`]); j++) {
@@ -158,7 +160,7 @@ export function parseOverlay (text) {
         height: 2 * parseFloat(height)
       }
       // Gamepad button indexes; "left|down" is a diagonal that presses both.
-      const ids = action.split('|').map((part) => OVERLAY_BUTTONS[part])
+      const ids = action in keys ? [keys[action]] : action.split('|').map((part) => OVERLAY_BUTTONS[part])
       if (ids.every((id) => id !== undefined)) {
         button.ids = ids
         // While a finger holds the button, it counts as held this much
@@ -166,6 +168,7 @@ export function parseOverlay (text) {
         button.rangeMod = Number(values[key + '_range_mod'] || rangeMod)
       }
       if (action === 'menu_toggle') button.menu = true
+      if (action === 'analog_left') button.stick = true
       if (values[key + '_overlay']) button.src = values[key + '_overlay']
       buttons.push(button)
     }
@@ -175,4 +178,4 @@ export function parseOverlay (text) {
 }
 
 // W3C standard gamepad button indexes for the names RetroArch overlays use.
-const OVERLAY_BUTTONS = { b: 0, a: 1, y: 2, x: 3, l: 4, r: 5, select: 8, start: 9, up: 12, down: 13, left: 14, right: 15 }
+const OVERLAY_BUTTONS = { b: 0, a: 1, y: 2, x: 3, l: 4, r: 5, l2: 6, r2: 7, select: 8, start: 9, up: 12, down: 13, left: 14, right: 15 }

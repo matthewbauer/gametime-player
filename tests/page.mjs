@@ -330,6 +330,26 @@ tests.push({
     const realFetch = window.fetch
     window.fetch = (url, ...rest) => /^https:/.test(url) ? Promise.resolve(new Response(new Uint8Array([1, 2, 3]))) : realFetch(url, ...rest)
     const log = {}
+    // The mouse moving about, every 100 ms by the event's own clock.
+    let clock = 1e6
+    const wiggle = (ms, target = $('draghint')) => {
+      for (let i = 0; i < ms / 100; i++) {
+        const event = new MouseEvent('mousemove', { bubbles: true })
+        Object.defineProperty(event, 'timeStamp', { value: clock += 100 })
+        target.dispatchEvent(event)
+      }
+    }
+    const demo = $('demo')
+    let offered = 0
+    const count = (event) => { offered++; event.preventDefault() }
+    demo.addEventListener('click', count)
+    wiggle(11000); clock += 60000; wiggle(900)
+    log['moving the mouse a while does nothing'] = offered === 0
+    window.dispatchEvent(new MouseEvent('mousedown')); wiggle(11000)
+    log['a click starts that over'] = offered === 0
+    wiggle(2000)
+    log['twelve seconds of it is enough'] = offered === 1
+    demo.removeEventListener('click', count)
     key('keydown', 'Enter', 13)
     log['Enter opens the file picker'] = picked === 1
     $('demo').setAttribute('href', '#https://example.com/a.fake#Free%20One')
@@ -1420,6 +1440,70 @@ tests.push({
     touch('pointercancel', 2, 0, 0)
     log['a cancelled touch lets go'] = held() === ''
     clock.restore()
+    return log
+  }
+})
+
+tests.push({
+  name: 'touch stick and C buttons (fake core, N64 overlay)',
+  touch: { width: 390, height: 664 },
+  async run () {
+    await ready()
+    const { Player } = await import('./player.js')
+    globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
+    let player
+    const { start } = Player.prototype
+    Player.prototype.start = function () { player = this; start.call(this) }
+    drop(new Uint8Array([6, 4]), 'g.fake64'); await sleep(1500)
+    const stick = [...document.querySelectorAll('#overlay > img')].find((el) => /thumbstick-pad/.test(el.src) && el.checkVisibility())
+    const [x, y] = centre(stick)
+    const where = () => [0, 1].map((axis) => Math.round(player.stickState(0, 0, axis) / 0x7fff * 10) / 10).join()
+    const log = {}
+    touch('pointerdown', 1, x, y)
+    log['a finger in the middle does nothing'] = where() === '0,0'
+    touch('pointermove', 1, x + stick.offsetWidth / 4, y)
+    log['half way right'] = where() === '0.5,0'
+    touch('pointermove', 1, x, y - 300)
+    log['far up is all the way up, wherever the finger is'] = where() === '0,-1' || where()
+    touch('pointerup', 1, x, y - 300)
+    log['letting go centres it'] = where() === '0,0' && !stick.style.translate
+    const button = (ids) => [...document.querySelectorAll(`#overlay [data-ids="${ids}"]`)].find((el) => el.checkVisibility())
+    touch('pointerdown', 1, ...centre(button('right-stick-up')))
+    log['C up is the right stick'] = player.stickState(0, 1, 1) === -0x7fff
+    touch('pointerup', 1, ...centre(button('right-stick-up')))
+    touch('pointerdown', 1, ...centre(button('0')))
+    log['A is the N64 A (libretro B)'] = player.inputState(0, 1, 0, 0) === true
+    touch('pointerup', 1, 0, 0)
+    return log
+  }
+})
+
+tests.push({
+  name: 'Pico buttons for touch (genesis_plus_gx)',
+  touch: { width: 390, height: 664 },
+  async run () {
+    await ready()
+    const { Player } = await import('./player.js')
+    const { pointerState } = Player.prototype
+    let turned = 0
+    const last = {}
+    Player.prototype.pointerState = function (device, index, id) {
+      const value = pointerState.call(this, device, index, id)
+      if (device === 2) { last[id] = value; if (id === 4) turned -= value; if (id === 5) turned += value }
+      return value
+    }
+    drop(await fixture('segatoys.md'), 'game.md')
+    const log = { 'the game starts': await started() }
+    const [back, next, red] = [...document.querySelectorAll('.mouse-button')].filter((el) => el.checkVisibility())
+    const hold = async (el) => { touch('pointerdown', 1, ...centre(el)); await frames(20); const red = last[3]; touch('pointerup', 1, ...centre(el)); await frames(4); return red }
+    await hold(next); await hold(next)
+    log['each press turns one page'] = turned === 2 || turned
+    await hold(back)
+    log['and back'] = turned === 1
+    log['the red button is the red button'] = await hold(red) === 1 && last[3] === 0
+    const shown = [...$('overlay').children].filter((el) => el.checkVisibility())
+    log['clear of the picture and the menu icon'] = shown.every((el) => !overlaps(el.getBoundingClientRect(), picture())) &&
+      [back, next, red].every((el) => !overlaps(el.getBoundingClientRect(), document.querySelector('.pad-menu').getBoundingClientRect()))
     return log
   }
 })

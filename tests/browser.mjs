@@ -30,6 +30,7 @@ Object.assign(settings.extensions, { fake: 'fake', fakegenesis: 'fakegenesis', f
 settings.controls.fake64 = settings.controls.mupen64plus_next
 settings.controls.fakegenesis = settings.controls.genesis_plus_gx
 settings.overlays.fakesnes = settings.overlays.snes9x
+for (const name of ['overlays', 'overlayKinds', 'overlayKeys']) settings[name].fake64 = settings[name].mupen64plus_next
 
 // The web server.
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json' }

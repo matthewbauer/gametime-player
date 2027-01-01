@@ -261,7 +261,25 @@
     "gambatte": "./overlays/gamepads/gameboy/gameboy.cfg",
     "mgba": "./overlays/gamepads/gba/gba.cfg",
     "snes9x": "./overlays/gamepads/snes/snes.cfg",
-    "nestopia": "./overlays/gamepads/nes/nes.cfg"
+    "nestopia": "./overlays/gamepads/nes/nes.cfg",
+    "genesis_plus_gx": "./overlays/gamepads/genesis/genesis.cfg",
+    "picodrive": "./overlays/gamepads/genesis/genesis.cfg",
+    "mupen64plus_next": "./overlays/gamepads/n64/n64.cfg"
+  },
+  "overlayKinds": {
+    "genesis_plus_gx": "3-button",
+    "picodrive": "3-button",
+    "mupen64plus_next": "analog"
+  },
+  "overlayKeys": {
+    "mupen64plus_next": {
+      "a": 0,
+      "b": 2,
+      "r2|x": "right-stick-up",
+      "r2|b": "right-stick-down",
+      "r2|y": "right-stick-left",
+      "r2|a": "right-stick-right"
+    }
   },
   "controls": {
     "default": {

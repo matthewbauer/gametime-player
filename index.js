@@ -139,7 +139,7 @@ function stopGame () {
   overlay.textContent = ''
   overlayButtons = []
   releaseKeys()
-  document.body.classList.remove('overlay-menu', 'portrait-overlay', 'mouse-overlay')
+  document.body.classList.remove('overlay-menu', 'portrait-overlay', 'mouse-overlay', 'pico-overlay')
 }
 
 // Each game's saves are keyed by the ROM's MD5:
@@ -269,7 +269,7 @@ async function play (rom, extension, title) {
     localForage.getItem(md5),
     localForage.getItem(batteryKey(md5)),
     overlayPath && 'ontouchstart' in window
-      ? fetch(overlayPath).then((response) => response.text()).then(parseOverlay).catch(function (e) {
+      ? fetch(overlayPath).then((response) => response.text()).then((text) => parseOverlay(text, settings.overlayKinds?.[name], settings.overlayKeys?.[name])).catch(function (e) {
         // Not worth stopping the game over; it just plays without touch controls.
         console.error(e)
       })
@@ -323,7 +323,7 @@ async function play (rom, extension, title) {
     system: settings.systems[isPico(extension, rom) ? 'pco' : extension] || '',
     zapper: name === 'nestopia' && settings.zapperGames.includes(nesCrc(rom))
   }
-  if (layouts) createOverlay(player.hasMouse ? mouseLayouts(layouts) : layouts, overlayPath.replace(/[^/]*$/, ''))
+  if (layouts) createOverlay(player.hasMouse ? bigButtons(MOUSE_BUTTONS, layouts) : player.isPico ? bigButtons(PICO_BUTTONS, layouts) : layouts, overlayPath.replace(/[^/]*$/, ''))
   hide(loading)
   show(overlay)
   show(menuButton)
@@ -636,6 +636,7 @@ window.addEventListener('keyup', onkey)
 function releaseKeys () {
   if (game) game.player.keys = {}
   touches.clear()
+  letGoOfStick()
   updateOverlayKeys()
   releasePointer()
 }
@@ -670,7 +671,7 @@ function createOverlay (layouts, prefix) {
       if (!el) continue
       el.classList.add(orientation)
       overlay.appendChild(el)
-      if (button.ids) overlayButtons.push({ ...button, orientation, el })
+      if (button.ids || button.stick) overlayButtons.push({ ids: [], ...button, orientation, el })
     }
   }
 }
@@ -693,9 +694,27 @@ const MOUSE_BUTTONS = {
   ]
 }
 
-function mouseLayouts (layouts) {
+// A Pico needs its pages turned and has a red button; the pen is the finger.
+const PICO_BUTTONS = {
+  landscape: [
+    { art: 'mouse-body', x: 0.09, y: 0.685, width: 0.172, height: 0.6 },
+    { art: 'mouse-body', x: 0.91, y: 0.685, width: 0.172, height: 0.6 },
+    { ids: [4], label: 'page back', x: 0.09, y: 0.675, width: 0.148, height: 0.53 },
+    { ids: [5], label: 'next page', x: 0.91, y: 0.54, width: 0.148, height: 0.25 },
+    { ids: [1], label: 'red', x: 0.91, y: 0.82, width: 0.148, height: 0.24 }
+  ],
+  portrait: [
+    { art: 'mouse-body', x: 0.5, y: 0.805, width: 0.96, height: 0.36 },
+    { ids: [4], label: 'page back', x: 0.265, y: 0.71, width: 0.45, height: 0.14 },
+    { ids: [5], label: 'next page', x: 0.735, y: 0.71, width: 0.45, height: 0.14 },
+    { ids: [1], label: 'red', x: 0.5, y: 0.88, width: 0.92, height: 0.12 }
+  ]
+}
+
+function bigButtons (layout, layouts) {
   document.body.classList.add('mouse-overlay')
-  return Object.fromEntries(Object.entries(MOUSE_BUTTONS).map(([orientation, buttons]) => [
+  document.body.classList.toggle('pico-overlay', layout === PICO_BUTTONS)
+  return Object.fromEntries(Object.entries(layout).map(([orientation, buttons]) => [
     orientation,
     [...(layouts[orientation] || []).filter((button) => button.menu), ...buttons.map((button) => ({ ...button, rangeMod: 1.1 }))]
   ]))
@@ -749,6 +768,24 @@ function insideButton (button, x, y, reach) {
   return button.circle ? dx * dx + dy * dy <= 1 : Math.abs(dx) <= 1 && Math.abs(dy) <= 1
 }
 
+// The stick goes with the finger that started on it, however far that strays.
+let stickFinger = null // { id, button }
+
+function moveStick (x, y) {
+  const { el, width, height, x: middleX, y: middleY } = stickFinger.button
+  let [dx, dy] = [(x - middleX) / (width / 2), (y - middleY) / (height / 2)]
+  const far = Math.max(1, Math.hypot(dx, dy))
+  game.player.stick = { x: dx / far, y: dy / far }
+  el.style.translate = `${-50 + 50 * dx / far}% ${-50 + 50 * dy / far}%`
+}
+
+function letGoOfStick () {
+  if (!stickFinger) return
+  stickFinger.button.el.style.translate = ''
+  stickFinger = null
+  if (game) game.player.stick = { x: 0, y: 0 }
+}
+
 function onOverlayPointer (event) {
   if (event.type === 'pointerdown') {
     if (!overlayButtons.length || !game || !game.player.running || event.target.closest('.pad-menu')) return
@@ -758,13 +795,22 @@ function onOverlayPointer (event) {
   if (!held) return
   if (event.type === 'pointerup' || event.type === 'pointercancel') {
     touches.delete(event.pointerId)
+    if (stickFinger?.id === event.pointerId) letGoOfStick()
   } else {
     const box = overlay.getBoundingClientRect()
     const x = (event.clientX - box.left) / box.width
     const y = (event.clientY - box.top) / box.height
     const orientation = document.body.classList.contains('portrait-overlay') && box.height > box.width ? 'portrait' : 'landscape'
-    touches.set(event.pointerId, new Set(overlayButtons.filter((button) =>
-      button.orientation === orientation && insideButton(button, x, y, held.has(button) ? button.rangeMod : 1))))
+    const under = overlayButtons.filter((button) =>
+      button.orientation === orientation && insideButton(button, x, y, held.has(button) ? button.rangeMod : 1))
+    const stick = under.find((button) => button.stick)
+    if (stick && event.type === 'pointerdown' && !stickFinger) stickFinger = { id: event.pointerId, button: stick }
+    if (stickFinger?.id === event.pointerId) {
+      moveStick(x, y)
+      touches.set(event.pointerId, new Set([stickFinger.button]))
+    } else {
+      touches.set(event.pointerId, new Set(under.filter((button) => !button.stick)))
+    }
   }
   updateOverlayKeys()
 }
@@ -772,7 +818,7 @@ function onOverlayPointer (event) {
 function updateOverlayKeys () {
   const pressed = new Set()
   for (const buttons of touches.values()) for (const button of buttons) pressed.add(button)
-  for (const button of overlayButtons) button.el.classList.toggle('pressed', pressed.has(button))
+  for (const button of overlayButtons) button.el.classList.toggle('pressed', pressed.has(button) && !button.stick)
   const keys = new Set([...pressed].flatMap((button) => button.ids))
   if (game) {
     for (const id of overlayKeys) if (!keys.has(id)) game.player.keys[id] = false
@@ -1308,6 +1354,7 @@ function toStart () {
   hide(menu)
   history.replaceState(null, '', location.pathname)
   keysHit = 0
+  mouseMoved = 0
   offerFreeGame()
   show(draghint)
 }
@@ -1356,6 +1403,26 @@ window.addEventListener('keydown', function (event) {
     $('demo').click()
   }
 })
+
+// So does anyone who keeps moving the mouse about for twelve seconds without
+// clicking or dragging anything.
+let mouseMoved = 0 // ms spent moving
+let lastMove = 0
+window.addEventListener('mousemove', function (event) {
+  if (hidden(draghint)) return
+  const gap = event.timeStamp - lastMove
+  lastMove = event.timeStamp
+  if (event.target.closest?.('a, .help-text')) return
+  if (gap < 200) mouseMoved += gap
+  if (mouseMoved > 12000) {
+    mouseMoved = 0
+    $('demo').click()
+  }
+})
+
+for (const type of ['mousedown', 'dragover']) {
+  window.addEventListener(type, () => { mouseMoved = 0 })
+}
 
 draghint.addEventListener('click', function () {
   draghint.classList.add('hover')

@@ -751,6 +751,16 @@ canvas {
   background: linear-gradient(#6a5cb0, #584a9b);
 }
 
+/* A Pico's red button, for the same plastic. */
+.pico-overlay .overlay > div.mouse-button[data-ids="1"] {
+  background: linear-gradient(#d2564f, #b03a34);
+  color: #7d221e;
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, .4),
+    0 var(--depth) 0 #78211d,
+    0 calc(var(--depth) + 2px) 5px 1px rgba(0, 0, 0, .45);
+}
+
 /* The overlay's menu icon: solid and ringed so it stands out. */
 .overlay > .pad-menu {
   z-index: 2;

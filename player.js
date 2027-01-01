@@ -4,7 +4,7 @@
 // Started as a port of matthewbauer/x-retro (player.coffee).
 
 import {
-  HW_FRAME, DEVICE_JOYPAD, JOYPAD_A, JOYPAD_B, JOYPAD_DOWN, JOYPAD_LEFT, JOYPAD_RIGHT, JOYPAD_START, JOYPAD_UP, MEMORY_RTC, MEMORY_SAVE_RAM, MEMORY_SYSTEM_RAM,
+  HW_FRAME, DEVICE_JOYPAD, JOYPAD_A, JOYPAD_B, JOYPAD_DOWN, JOYPAD_L, JOYPAD_LEFT, JOYPAD_R, JOYPAD_RIGHT, JOYPAD_START, JOYPAD_UP, MEMORY_RTC, MEMORY_SAVE_RAM, MEMORY_SYSTEM_RAM,
   PIXEL_FORMAT_RGB565, PIXEL_FORMAT_XRGB8888,
   DEVICE_ANALOG, DEVICE_MOUSE, MOUSE_X, MOUSE_Y, MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE, MOUSE_WHEELUP, MOUSE_WHEELDOWN,
   DEVICE_LIGHTGUN, LIGHTGUN_TRIGGER, LIGHTGUN_AUX_A, LIGHTGUN_AUX_B, LIGHTGUN_START,
@@ -64,6 +64,7 @@ export class Player {
     this.running = false
     this.keys = {} // W3C button index -> pressed, set by the page
     this.pads = []
+    this.stick = { x: 0, y: 0 } // the left stick on a touch screen, -1 to 1
     // Also set by the page. `pointer` is where on the picture the mouse or
     // finger is, from -1 to 1 across (`outside` if it's beside it); `mouse` adds up movement (in game
     // pixels) and wheel clicks until the core next polls.
@@ -283,6 +284,7 @@ export class Player {
     mouse.dx -= this.mouseFrame.dx
     mouse.dy -= this.mouseFrame.dy
     mouse.wheel = 0
+    if (this.isPico) this.turnPages()
     const pads = navigator.getGamepads ? [...navigator.getGamepads()] : []
     if (this.padsHeld) {
       if (pads.some((pad) => pad && pad.buttons.some((button) => button.pressed))) {
@@ -335,6 +337,7 @@ export class Player {
     const pad = this.pads[port]
     let value = (pad && pad.axes[index * 2 + id]) || 0
     if (port === 0) {
+      if (index === 0) value += id === 0 ? this.stick.x : this.stick.y
       const [negative, positive] = STICK_KEYS[index][id]
       if (this.keys[negative]) value -= 1
       if (this.keys[positive]) value += 1
@@ -358,12 +361,21 @@ export class Player {
       case MOUSE_X: return mouseFrame.dx
       case MOUSE_Y: return mouseFrame.dy
       case MOUSE_LEFT: return (mouse.buttons & 1) || this.mouseButtonOnPad(JOYPAD_A)
-      case MOUSE_RIGHT: return ((mouse.buttons >> 1) & 1) || this.mouseButtonOnPad(JOYPAD_B)
+      case MOUSE_RIGHT: return ((mouse.buttons >> 1) & 1) || (this.isPico ? this.padButton(JOYPAD_A) : this.mouseButtonOnPad(JOYPAD_B))
       case MOUSE_MIDDLE: return (mouse.buttons >> 2) & 1
       case MOUSE_WHEELUP: return mouseFrame.wheel < 0 ? 1 : 0
       case MOUSE_WHEELDOWN: return mouseFrame.wheel > 0 ? 1 : 0
     }
     return 0
+  }
+
+  // Genesis Plus GX turns a Pico's pages with the mouse wheel. L and R do too, once
+  // for each press.
+  turnPages () {
+    const [back, on] = [this.padButton(JOYPAD_L), this.padButton(JOYPAD_R)]
+    if (back && !this.pageKeys?.back) this.mouseFrame.wheel = -1
+    if (on && !this.pageKeys?.on) this.mouseFrame.wheel = 1
+    this.pageKeys = { back, on }
   }
 
   // A Pico's pen works on a pad 251 steps tall, and games draw their cursor one
