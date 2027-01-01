@@ -265,7 +265,9 @@ canvas {
   right: 0;
   bottom: calc(100% + .5em);
   text-align: left;
-  max-width: 22em;
+  width: 14.5em;
+  max-width: 80vw;
+  text-wrap: balance;
   padding: .25em 1em;
   border: 1px solid #333;
   border-radius: 8px;

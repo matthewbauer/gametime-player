@@ -112,6 +112,7 @@ function showError (message, { restart = false, retry = false } = {}) {
   hide($('clear-save'))
   $('retry').classList.toggle('hidden', !retry)
   show(errorScreen)
+  $(retry ? 'retry' : 'try-another').focus({ focusVisible: true }) // for Enter
   // Restarting from the in-game save means setting the snapshot aside, so only
   // offer it when there is one.
   if (restart && lastGame) {
@@ -259,7 +260,9 @@ async function play (rom, extension, title) {
   const md5 = SparkMD5.ArrayBuffer.hash(rom)
   lastGame = { rom, extension, md5, title }
   const headerTitle = romTitle(name, new Uint8Array(rom))
-  const shownTitle = tidyTitle((title !== linkedTitle && headerTitle) || title)
+  // Some well-known games have bad names for themselves, like SUPER MARIOWORLD.
+  const ownTitle = settings.niceTitles?.[name]?.[headerTitle?.toUpperCase()] || headerTitle
+  const shownTitle = tidyTitle((title !== linkedTitle && ownTitle) || title)
   $('loading-title').textContent = shownTitle
   const overlayPath = settings.overlays[name]
   const [createCore, snapshot, battery, layouts] = await Promise.all([
@@ -1294,6 +1297,11 @@ savechooser.addEventListener('change', function () {
 
 // Error screen
 
+// A key still held from the game shouldn't press the button it finds here.
+errorScreen.addEventListener('keydown', function (event) {
+  if (event.repeat) event.preventDefault()
+})
+
 $('retry').addEventListener('click', function () {
   stopGame()
   hide(errorScreen)
@@ -1398,6 +1406,9 @@ window.addEventListener('keydown', function (event) {
     if (event.target.closest?.('a, button')) return
     event.preventDefault()
     draghint.click()
+  } else if (event.key === '?') {
+    if (document.activeElement === $('help')) $('help').blur()
+    else $('help').focus({ focusVisible: true }) // which shows its tooltip
   } else if (event.key.length === 1 && ++keysHit === 10) {
     keysHit = 0
     $('demo').click()

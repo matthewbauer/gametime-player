@@ -350,6 +350,12 @@ tests.push({
     wiggle(2000)
     log['twelve seconds of it is enough'] = offered === 1
     demo.removeEventListener('click', count)
+    key('keydown', '?', 191)
+    for (let i = 0; i < 40 && getComputedStyle($('help-text')).opacity !== '1'; i++) await sleep(50)
+    log['? shows the help'] = getComputedStyle($('help-text')).visibility === 'visible'
+    key('keydown', '?', 191)
+    for (let i = 0; i < 40 && getComputedStyle($('help-text')).visibility !== 'hidden'; i++) await sleep(50)
+    log['and hides it'] = getComputedStyle($('help-text')).visibility === 'hidden'
     key('keydown', 'Enter', 13)
     log['Enter opens the file picker'] = picked === 1
     $('demo').setAttribute('href', '#https://example.com/a.fake#Free%20One')
@@ -435,6 +441,7 @@ tests.push({
     location.hash = '#nothing'; await sleep(200)
     log['other hashes do nothing'] = vis('draghint') && fetched.length === 0
     location.hash = '#https://example.com/missing.fake'; await sleep(500)
+    log['Enter would try another game'] = document.activeElement === $('try-another')
     log['a game that cannot be fetched says so'] = vis('error') && /Couldn't download missing.fake/.test($('error-message').textContent)
     $('try-another').click(); await sleep(100)
     log['and going back clears the link'] = location.hash === '' && vis('draghint')
@@ -800,7 +807,7 @@ tests.push({
   async run () {
     await ready()
     drop(new Uint8Array([9]), 'g.gone'); await sleep(1500)
-    return { 'download error with try again': /Couldn't download the emulator/.test($('error-message').textContent) && vis('retry') && !vis('clear-save') }
+    return { 'Enter would try again': document.activeElement === $('retry'), 'download error with try again': /Couldn't download the emulator/.test($('error-message').textContent) && vis('retry') && !vis('clear-save') }
   }
 })
 
@@ -1372,7 +1379,7 @@ tests.push({
     setCaptured(null) // what the browser does on Esc
     key('keydown', 'Escape', 27) // some browsers send this as well
     log['Esc opens the menu, once'] = menuOpen()
-    log['the menu shows the title in the header'] = $('game-title').textContent === 'MARIOPAINT'
+    log['the menu has a nicer title than the header'] = $('game-title').textContent === 'Mario Paint'
     $('resume').click()
     mouse('pointerdown', ...at, 1)
     log['the click that captures the mouse stays out of the game'] = captured !== null && is(screen(), false)
