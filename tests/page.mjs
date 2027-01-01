@@ -356,6 +356,12 @@ tests.push({
     key('keydown', '?', 191)
     for (let i = 0; i < 40 && getComputedStyle($('help-text')).visibility !== 'hidden'; i++) await sleep(50)
     log['and hides it'] = getComputedStyle($('help-text')).visibility === 'hidden'
+    log['no install link unless the browser offers'] = !vis('install-offer')
+    let asked = 0
+    window.dispatchEvent(Object.assign(new Event('beforeinstallprompt'), { prompt: async () => { asked++ } }))
+    const offeredInstall = vis('install-offer')
+    $('install').click()
+    log['the install link asks, once, and not for a file'] = offeredInstall && asked === 1 && !vis('install-offer') && picked === 0
     key('keydown', 'Enter', 13)
     log['Enter opens the file picker'] = picked === 1
     $('demo').setAttribute('href', '#https://example.com/a.fake#Free%20One')

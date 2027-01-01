@@ -1392,6 +1392,21 @@ chooser.addEventListener('change', function () {
   load(file)
 })
 
+// Chrome and Edge say when the site can be installed, and let us ask. Safari only
+// has its own menu for that.
+let installOffer = null
+window.addEventListener('beforeinstallprompt', function (event) {
+  installOffer = event
+  show($('install-offer'))
+})
+
+$('install').addEventListener('click', function () {
+  installOffer.prompt().catch(console.error)
+  hide($('install-offer')) // it can only be asked once; the browser offers again if it's turned down
+})
+
+window.addEventListener('appinstalled', () => hide($('install-offer')))
+
 // Clicks on these shouldn't open the file picker like the rest of the drop zone.
 for (const id of ['about', 'sources', 'help', 'help-text', 'demo']) {
   $(id).addEventListener('click', (event) => event.stopPropagation())

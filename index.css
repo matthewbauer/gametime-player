@@ -198,6 +198,12 @@ canvas {
   color: #888;
 }
 
+.link {
+  padding: 0;
+  border: none;
+  text-decoration: underline;
+}
+
 .links a {
   color: inherit;
 }
