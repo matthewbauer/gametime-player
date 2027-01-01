@@ -655,9 +655,23 @@ function offerFreeGame () {
 
 offerFreeGame()
 
+// A file shared to the app on Android, which worker.js left for us.
+async function loadShared () {
+  history.replaceState(null, '', location.pathname)
+  const cache = await caches.open('shared')
+  const shared = await cache.match('shared')
+  if (!shared) return toStart()
+  await cache.delete('shared')
+  load(new File([await shared.blob()], decode(shared.headers.get('x-name'))))
+}
+
 function loadFromHash () {
   const [url, title, after = ''] = location.hash.slice(1).split('#')
   const options = after.split(',')
+  if (url === 'shared') {
+    loadShared()
+    return true
+  }
   goesBack = options.includes('back')
   // A small game can be in the link itself, with its type at the end of the title:
   // #data:;base64,AAAA#My%20Game.gb, or .gb.gz if it's compressed.

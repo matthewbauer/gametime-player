@@ -1949,6 +1949,29 @@ tests.push({
 })
 
 tests.push({
+  name: 'a file shared to the app (gambatte)',
+  async run () {
+    await ready()
+    await navigator.serviceWorker.ready
+    for (let i = 0; i < 50 && !navigator.serviceWorker.controller; i++) await sleep(100)
+    const { share_target: target } = await fetch('manifest.webmanifest').then((response) => response.json())
+    const form = new FormData()
+    form.append(target.params.files[0].name, new File([await fixture('test.gb')], 'Ünusual #1.gb'))
+    const response = await fetch(target.action, { method: target.method, body: form })
+    const log = { 'goes to the page': response.ok && new URL(response.url).pathname === location.pathname }
+    location.hash = '#shared'; await sleep(100)
+    log['plays'] = await started()
+    key('keydown', 'Escape', 27); await sleep(300)
+    log['under its own name'] = $('game-title').textContent === 'Ünusual #1'
+    log['and is not left behind'] = location.hash === '' && !await (await caches.open('shared')).match('shared')
+    $('eject').click(); $('confirm-yes').click(); await sleep(500)
+    location.hash = '#shared'; await sleep(500)
+    log['with nothing shared, the start screen'] = vis('draghint') && !vis('error') && !vis('loading')
+    return log
+  }
+})
+
+tests.push({
   name: 'sound starts again (fake core)',
   async run () {
     await ready()

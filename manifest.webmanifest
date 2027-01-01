@@ -86,6 +86,27 @@
       }
     }
   ],
+  "share_target": {
+    "action": "./share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "game",
+          "accept": [
+            "application/octet-stream",
+            "application/zip",
+            "application/x-zip-compressed",
+            "application/x-7z-compressed",
+            "application/gzip",
+            "application/x-tar",
+            "application/x-xz"
+          ]
+        }
+      ]
+    }
+  },
   "launch_handler": {
     "client_mode": "navigate-new"
   }

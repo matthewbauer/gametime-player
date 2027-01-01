@@ -1,4 +1,4 @@
-/* global self, fetch, caches, setTimeout, clearTimeout */
+/* global self, fetch, caches, File, Response, URL, setTimeout, clearTimeout */
 
 // Keeps a copy of everything the page loads, for when there's no network.
 
@@ -15,11 +15,23 @@ const usingCopies = new Set()
 
 self.addEventListener('fetch', function (event) {
   const { method, cache, url } = event.request
+  if (method === 'POST' && url === new URL('share', self.registration.scope).href) event.respondWith(receive(event.request))
   if (method !== 'GET') return
   // A link can ask for its game to be downloaded every time (index.js, "refresh").
   if (cache === 'reload' && new URL(url).origin !== self.location.origin) return
   event.respondWith(answer(event))
 })
+
+// A file shared to the app (share_target in manifest.webmanifest). Nothing on the
+// server could take it, so leave it where index.js finds it.
+async function receive (request) {
+  const file = (await request.formData()).get('game')
+  if (file instanceof File) {
+    const cache = await caches.open('shared')
+    await cache.put('shared', new Response(file, { headers: { 'x-name': encodeURIComponent(file.name) } }))
+  }
+  return Response.redirect('./#shared', 303)
+}
 
 // The network's answer if there is one, so the page is up to date. A connection
 // can also be there and never answer (Wi-Fi on a plane), so don't wait for long
