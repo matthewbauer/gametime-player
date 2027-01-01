@@ -578,7 +578,7 @@ tests.push({
     const lf = await storage()
 
     drop(new Uint8Array([1, 2, 3]), 'notes.txt'); await sleep(300)
-    check('unsupported file: message, no save options', vis('error') && /don't recognise .txt files/.test($('error-message').textContent) && !vis('clear-save'))
+    check('unsupported file: message, no save options', vis('error') && /Files with .txt ending aren't recognized/.test($('error-message').textContent) && !vis('clear-save'))
     $('try-another').click(); await sleep(100)
     drop(new Uint8Array([1, 2, 3]), 'notes'); await sleep(300)
     check('no extension: says so', vis('error') && /has no extension/.test($('error-message').textContent))
@@ -1244,7 +1244,7 @@ for (const [file, plays] of Object.entries(archives)) {
       const played = Boolean(document.querySelector('canvas')) && !vis('error')
       return plays
         ? { 'plays the game inside': played || 'error: ' + $('error-message').textContent }
-        : { 'says it is not a game': !played && /no game I recognise|couldn't be opened|don't recognise/.test($('error-message').textContent) }
+        : { 'says it is not a game': !played && /no game is recognized|couldn't be opened|aren't recognized/i.test($('error-message').textContent) }
     }
   })
 }
@@ -1871,6 +1871,47 @@ for (const [device, touch] of [['landscape phone', true], ['portrait phone', { w
     }
   })
 }
+
+tests.push({
+  name: 'the screen stays on, and the page black, while playing (fake core)',
+  async run () {
+    await ready()
+    const locks = []
+    let refuse = false
+    const request = async () => {
+      await sleep(20)
+      if (refuse) throw new DOMException('no', 'NotAllowedError')
+      const lock = { released: false, release: async () => { lock.released = true } }
+      locks.push(lock)
+      return lock
+    }
+    Object.defineProperty(navigator, 'wakeLock', { value: { request } })
+    const held = () => locks.filter((lock) => !lock.released).length
+    const black = () => [document.documentElement, document.body].every((el) => getComputedStyle(el).backgroundColor === 'rgb(0, 0, 0)')
+    const st = globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
+    const log = { 'not on the start screen': !black() && locks.length === 0 }
+    drop(new Uint8Array([1, 2, 3]), 'game.fake'); await sleep(1000)
+    log['while playing'] = held() === 1 && black()
+    key('keydown', 'a', 65); key('keyup', 'a', 65); await sleep(50)
+    log['asking once is enough'] = locks.length === 1
+    locks[0].released = true // what browsers do when the page is hidden
+    document.dispatchEvent(new Event('visibilitychange')); await sleep(50)
+    log['again when the page is back'] = held() === 1
+    key('keydown', 'Escape', 27); await sleep(50)
+    log['not in the menu'] = held() === 0
+    $('resume').click(); key('keydown', 'Escape', 27); await sleep(100)
+    log['nor if the menu opens before the answer'] = held() === 0 && menuOpen()
+    refuse = true
+    $('resume').click(); await sleep(100)
+    log['a no does not stop the game'] = held() === 0 && await running()
+    refuse = false
+    key('keydown', 'a', 65); key('keyup', 'a', 65); await sleep(50)
+    log['and the next key asks again'] = held() === 1
+    st.crash = true; await sleep(300)
+    log['not after a crash'] = held() === 0 && !black()
+    return log
+  }
+})
 
 tests.push({
   name: 'sound starts again (fake core)',

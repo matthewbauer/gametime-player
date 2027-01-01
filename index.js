@@ -119,6 +119,7 @@ function showError (message, { restart = false, retry = false } = {}) {
   hide(menu)
   hide(overlay)
   hide(menuButton)
+  document.documentElement.classList.remove('playing')
   $('error-message').textContent = message
   hide($('clear-save'))
   $('retry').classList.toggle('hidden', !retry)
@@ -143,6 +144,7 @@ function nameTab () {
 
 function stopGame () {
   clearInterval(autosaver)
+  document.documentElement.classList.remove('playing')
   if (game) {
     game.player.destroy()
     game.canvas.remove()
@@ -349,6 +351,7 @@ async function play (rom, extension, title) {
   hide(loading)
   show(overlay)
   show(menuButton)
+  document.documentElement.classList.add('playing')
   autosaver = setInterval(autosave, 1000)
   game.player.start()
   nameTab()
@@ -709,7 +712,9 @@ window.addEventListener('blur', releaseKeys)
 // game starts (see wakeAudio). Which of these count as one varies: on iOS the
 // start of a touch doesn't, only its end.
 function wakeAudio () {
-  if (game) game.player.wakeAudio()
+  if (!game) return
+  game.player.wakeAudio()
+  game.player.keepAwake()
 }
 
 for (const type of ['keydown', 'pointerdown', 'pointerup', 'touchend', 'click', 'focus', 'pageshow']) {

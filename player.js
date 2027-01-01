@@ -468,6 +468,7 @@ export class Player {
     if (this.running) return
     this.running = true
     this.wakeAudio()
+    this.keepAwake()
     this.then = null
     this.owed = 0
     this.requestID = requestAnimationFrame(this.frame)
@@ -486,6 +487,25 @@ export class Player {
     cancelAnimationFrame(this.requestID)
     this.stopRumble()
     this.audio.suspend().catch(() => {})
+    this.wakeLock?.release().catch(() => {})
+    this.wakeLock = null
+  }
+
+  // Playing with a gamepad may not count as using a phone, whose screen would go
+  // dark. Browsers let go of this when the page is hidden, and can say no, so the
+  // page asks again along with wakeAudio.
+  async keepAwake () {
+    if (!this.running || !navigator.wakeLock || this.askingToWake || this.wakeLock?.released === false) return
+    this.askingToWake = true
+    try {
+      const lock = await navigator.wakeLock.request('screen')
+      if (this.running) this.wakeLock = lock
+      else await lock.release()
+    } catch (e) {
+      // The battery is low, say.
+    } finally {
+      this.askingToWake = false
+    }
   }
 
   reset () {

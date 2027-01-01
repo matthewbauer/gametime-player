@@ -11,6 +11,12 @@ html, body {
      grey flash on tap. */
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+/* The same as around the picture: on an iPhone it shows beside the notch. */
+html.playing, html.playing body {
+  background: #000;
 }
 
 h1 {
