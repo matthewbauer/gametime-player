@@ -99,6 +99,9 @@ function drawKeys (cell, label) {
 
 class CoreDownloadFailed extends Error {}
 
+// Something wrong that we can explain: the message is for the player.
+class Problem extends Error {}
+
 // The saved snapshot can't be loaded: it's from another emulator, or the
 // core rejected it.
 class SnapshotUnusable extends Error {}
@@ -340,14 +343,12 @@ async function play (rom, extension, title) {
 const titleOf = (filename) => filename.split(/[\\/]/).pop().replace(/\.[^.]*$/, '')
 
 function playOrFail (rom, extension, title) {
-  if (!rom) {
-    showError("That file doesn't look like a game I can play. Supported: " + FORMATS)
-    return
-  }
   return play(rom, extension, title).catch(function (e) {
     console.error(e)
     if (e instanceof GameRejected) {
-      showError("That game didn't load. The file might be damaged, or it's for a different system.")
+      showError(extension === 'zip'
+        ? "There's no game I recognise in that zip."
+        : `The ${settings.systems[extension] || extension} emulator rejected that game. The file might be damaged, or for another system.`)
     } else if (e instanceof CoreDownloadFailed) {
       showError("Couldn't download the emulator for this game. Check your connection and try again.", { retry: true })
     } else if (e instanceof SnapshotUnusable) {
@@ -461,30 +462,36 @@ function untar (buffer) {
 // archive. game.nes.gz is a gzipped .nes; .tgz and .txz are compressed tars.
 async function unpack (filename, data, depth = 0) {
   const extension = getExtension(filename)
+  if (!data.length) throw new Problem('That file is empty. The download may not have finished.')
   if (settings.extensions[extension]) return { rom: data, extension, name: filename }
   const inner = /^t.z$/.test(extension) ? filename.replace(/\.[^.]*$/, '.tar') : filename.replace(/\.[^.]*$/, '')
-  if (depth > 2) return { rom: null }
   switch (extension) {
     case 'zip': return unzip(data)
     case '7z': return un7z(data)
     case 'tar': return untar(data)
     case 'gz': case 'tgz': return unpack(inner, await gunzip(data), depth + 1)
     case 'xz': case 'txz': return unpack(inner, await unxz(data), depth + 1)
-    default: return { rom: null }
+    default: throw new Problem(filename.includes('.') ? `I don't recognise .${extension} files.` : "That file's name has no extension, so I can't tell what it's for.")
   }
 }
+
+const isArchive = (filename) => ARCHIVES.includes(getExtension(filename))
 
 function loadData (filename, buffer) {
   hide(draghint)
   show(loading)
-  const found = unpack(filename, buffer).catch(function (e) {
-    if (e instanceof CoreDownloadFailed) throw e
+  return unpack(filename, buffer).then(function ({ rom, extension, name }) {
+    if (!rom) throw new Problem(`There's no game I recognise in that .${getExtension(filename)} file.`)
+    return playOrFail(rom, extension, titleOf(name || filename))
+  }).catch(function (e) {
     console.error(e)
-    return { rom: null }
-  })
-  return found.then(({ rom, extension, name }) => playOrFail(rom, extension, titleOf(name || filename)), function (e) {
-    console.error(e)
-    showError("Couldn't download what's needed to open this file. Check your connection and try again.")
+    showError(e instanceof Problem
+      ? e.message
+      : e instanceof CoreDownloadFailed
+        ? "Couldn't download what's needed to open this file. Check your connection and try again."
+        : isArchive(filename)
+          ? `That .${getExtension(filename)} file couldn't be opened. It may be damaged, or not have finished downloading.`
+          : "That file couldn't be opened.")
   })
 }
 
@@ -513,17 +520,33 @@ function sourcesOf (url) {
 }
 
 async function fetchGame (url) {
-  let error
+  let failure
   for (const source of sourcesOf(url)) {
     try {
       const response = await fetch(source)
-      if (response.ok) return await response.arrayBuffer()
-      error = new Error(response.status + ' ' + response.statusText)
+      if (response.ok) return new Uint8Array(await response.arrayBuffer())
+      failure = { source, status: response.status }
     } catch (e) {
-      error = e
+      failure = { source }
     }
   }
-  throw error
+  throw new Problem(await whyNot(failure))
+}
+
+// Browsers only say that a fetch failed, but the reasons can be told apart.
+async function whyNot ({ source, status }) {
+  if (source.startsWith('data:')) return "The game in that link couldn't be read. The link may have been cut short."
+  const { host, protocol } = new URL(source)
+  if (status === 404 || status === 410) return `There's no file at that link any more (${host} says ${status}).`
+  if (status === 401 || status === 403) return `${host} won't give out that file (${status}).`
+  if (status) return `${host} had a problem sending that file (${status}). Try again later.`
+  if (!navigator.onLine) return "You're offline, and that game isn't saved on this device."
+  if (protocol === 'http:' && location.protocol === 'https:') return 'That link starts with http://, which browsers block here. Try it with https://.'
+  // A request whose answer we don't get to see works even where CORS doesn't.
+  const reached = await fetch(source, { mode: 'no-cors', method: 'HEAD' }).then(() => true, () => false)
+  return reached
+    ? `${host} doesn't let other sites load its files (CORS). Download the game yourself, then open it here.`
+    : `Couldn't reach ${host}. Check the link and your connection.`
 }
 
 function loadFromUrl (url, filename) {
@@ -531,10 +554,13 @@ function loadFromUrl (url, filename) {
   hide(draghint)
   show(loading)
   fetchGame(url)
-    .then((buffer) => loadData(filename, new Uint8Array(buffer)))
+    .then(function (data) {
+      if (/^\s*<(!doctype|html)/i.test(String.fromCharCode(...data.subarray(0, 64)))) throw new Problem('That link goes to a web page, not to a game file.')
+      return loadData(filename, data)
+    })
     .catch(function (e) {
       console.error(e)
-      showError("Couldn't download " + filename + '. It may have moved, or its site may not let other pages use it.')
+      showError(e instanceof Problem ? e.message : "Couldn't download " + filename + '.')
     })
 }
 
@@ -565,6 +591,14 @@ offerFreeGame()
 
 function loadFromHash () {
   const [url, title] = location.hash.slice(1).split('#')
+  // A small game can be in the link itself, with its type at the end of the title:
+  // #data:;base64,AAAA#My%20Game.gb, or .gb.gz if it's compressed.
+  if (url.startsWith('data:')) {
+    const file = decode(title || 'game')
+    linkedTitle = titleOf(file.replace(/\.[gx]z$/i, ''))
+    loadFromUrl(url, file)
+    return true
+  }
   if (!/^https?:\/\//.test(url)) return false
   const filename = decode(url.split('?')[0].split('/').pop())
   // The title can end in the kind of game it is, for files that don't say

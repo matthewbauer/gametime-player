@@ -60,6 +60,11 @@ second `#` if you like:
 If the file's name doesn't say what kind of game it is, add that to the title:
 `#https://example.com/game.bin#My%20Game.md` is a Genesis game.
 
+A small game can be in the link itself, in base64, with its type at the end of the
+title. Nothing is fetched then. Chrome allows links of up to 2 MB, Firefox 1 MB.
+
+    echo "https://gpemu.com/#data:;base64,$(gzip -9c game.gb | base64 | tr -d '\n')#My%20Game.gb.gz"
+
 A link to a file on GitHub works as it is. Any other site has to let other pages
 fetch from it (CORS).
 

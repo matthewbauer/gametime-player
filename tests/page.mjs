@@ -447,6 +447,9 @@ tests.push({
     window.fetch = function (url, ...rest) {
       if (!/^https:/.test(url)) return realFetch.call(this, url, ...rest)
       fetched.push(url)
+      if (/blocked/.test(url) && !(rest[0]?.mode === 'no-cors')) return Promise.reject(new TypeError('Failed to fetch'))
+      if (/gone/.test(url)) return Promise.resolve(new Response('', { status: 404 }))
+      if (/webpage/.test(url)) return Promise.resolve(new Response('<!DOCTYPE html><html></html>'))
       return /missing|jsdelivr/.test(url) ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(new Response(new Uint8Array([1, 2, 3])))
     }
     let pickerOpened = false
@@ -457,7 +460,17 @@ tests.push({
     log['other hashes do nothing'] = vis('draghint') && fetched.length === 0
     location.hash = '#https://example.com/missing.fake'; await sleep(500)
     log['Enter would try another game'] = document.activeElement === $('try-another')
-    log['a game that cannot be fetched says so'] = vis('error') && /Couldn't download missing.fake/.test($('error-message').textContent)
+    log['a game that cannot be fetched says so'] = vis('error') && /Couldn't reach example.com/.test($('error-message').textContent)
+    const says = async (hash) => {
+      $('try-another').click(); await sleep(100)
+      location.hash = hash; await sleep(700)
+      return vis('error') ? $('error-message').textContent : 'no error'
+    }
+    log['or that the site does not allow it'] = /example.com doesn't let other sites.*CORS/.test(await says('#https://example.com/blocked.fake'))
+    log['or that it is gone'] = /no file at that link.*404/.test(await says('#https://example.com/gone.fake'))
+    log['or that it is a web page'] = /a web page/.test(await says('#https://example.com/webpage.fake'))
+    log['or that it was cut short'] = /cut short/.test(await says('#data:;base64,A*#A.fake'))
+    fetched.length = 0
     $('try-another').click(); await sleep(100)
     log['and going back clears the link'] = location.hash === '' && vis('draghint')
 
@@ -490,6 +503,25 @@ tests.push({
 })
 
 tests.push({
+  name: 'a game in the link itself (gambatte)',
+  async run () {
+    await ready()
+    const rom = await fixture('test.gb')
+    const base64 = (bytes) => btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''))
+    const zipped = new Uint8Array(await new Response(new Blob([rom]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())
+    const log = {}
+    for (const [how, hash] of [['plain', `#data:;base64,${base64(rom)}#My%20Game.gb`], ['compressed', `#data:;base64,${base64(zipped)}#My%20Game.gb.gz`]]) {
+      location.hash = hash; await sleep(100)
+      const plays = await started()
+      key('keydown', 'Escape', 27); await sleep(300)
+      log[how] = plays && $('game-title').textContent === 'My Game'
+      $('eject').click(); $('confirm-yes').click(); await sleep(500)
+    }
+    return log
+  }
+})
+
+tests.push({
   name: "a link's title beats the ROM's (snes9x)",
   async run () {
     await ready()
@@ -516,12 +548,15 @@ tests.push({
     const lf = await storage()
 
     drop(new Uint8Array([1, 2, 3]), 'notes.txt'); await sleep(300)
-    check('unsupported file: message, no save options', vis('error') && /doesn't look like a game/.test($('error-message').textContent) && !vis('clear-save'))
+    check('unsupported file: message, no save options', vis('error') && /don't recognise .txt files/.test($('error-message').textContent) && !vis('clear-save'))
     $('try-another').click(); await sleep(100)
 
+    drop(new Uint8Array(0), 'game.fake'); await sleep(300)
+    check('empty file: says so', /file is empty/.test($('error-message').textContent))
+    $('try-another').click(); await sleep(100)
     st.reject = true
     drop(new Uint8Array([1, 2, 3]), 'game.fake'); await sleep(800)
-    check('rejected game: own message, no canvas', /didn't load/.test($('error-message').textContent) && !vis('clear-save') && !document.querySelector('canvas'))
+    check('rejected game: own message, no canvas', /turned that game down/.test($('error-message').textContent) && !vis('clear-save') && !document.querySelector('canvas'))
     st.reject = false
     $('try-another').click(); await sleep(100)
 
@@ -995,7 +1030,7 @@ for (const [file, plays] of Object.entries(archives)) {
       const played = Boolean(document.querySelector('canvas')) && !vis('error')
       return plays
         ? { 'plays the game inside': played || 'error: ' + $('error-message').textContent }
-        : { 'says it is not a game': !played && /doesn't look like a game/.test($('error-message').textContent) }
+        : { 'says it is not a game': !played && /no game I recognise|couldn't be opened|don't recognise/.test($('error-message').textContent) }
     }
   })
 }
