@@ -404,7 +404,7 @@ function playOrFail (rom, extension, title) {
       showError(OPENED_ELSEWHERE, { retry: true })
     } else if (e instanceof GameRejected) {
       showError(extension === 'zip'
-        ? "There's no game I recognise in that zip."
+        ? 'No game is recognized in the .zip file.'
         : `The ${settings.systems[extension] || extension} emulator rejected that game. The file might be damaged, or for another system.`)
     } else if (e instanceof CoreDownloadFailed) {
       showError("Couldn't download the emulator for this game. Check your connection and try again.", { retry: true })
