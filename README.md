@@ -36,8 +36,8 @@ A running demo is available at https://gpemu.com/.
 | Arcade (zips of MAME 0.78 romsets) | MAME 2003-Plus |
 | TIC-80 | TIC-80 |
 
-A zip with no game for the other systems inside is taken to be an arcade game;
-MAME goes by its name (`pacman.zip`), so keep the romset's name.
+A zip with no game for the other systems inside is taken to be an arcade game.
+MAME relies on the name (e.g. `pacman.zip`) so keep the original name.
 
 Mario Paint and Mario & Wario need a SNES mouse to play so it is
 configured by default, based on name in ROM header. Seperate buttons
@@ -47,8 +47,6 @@ header.
 
 Snes9x, Genesis Plus GX, PicoDrive and MAME 2003-Plus are free for
 non-commercial use only.
-The build writes `vendor/SOURCES.txt`, which lists each core's license and the
-exact upstream source it was built from; the page links to it.
 
 ## Linking to a game
 
@@ -61,12 +59,11 @@ If the file's name doesn't say what kind of game it is, add that to the title:
 `#https://example.com/game.bin#My%20Game.md` is a Genesis game.
 
 A small game can be in the link itself, in base64, with its type at the end of the
-title. Nothing is fetched then. Chrome allows links of up to 2 MB, Firefox 1 MB.
+title. No internet is needed. Chrome allows links of up to 2 MB, Firefox 1 MB.
 
     echo "https://gpemu.com/#data:;base64,$(gzip -9c game.gb | base64 | tr -d '\n')#My%20Game.gb.gz"
 
-A link to a file on GitHub works as it is. Any other site has to let other pages
-fetch from it (CORS).
+The site has to let other pages fetch from it (CORS).
 
 ## Installing
 
@@ -94,12 +91,6 @@ nix build '.?submodules=1#site'   # the overlays are a git submodule
 cp -rL result <somewhere to publish>
 ```
 
-Pushing to `master` does that with GitHub Actions, for both Cloudflare (gpemu.com)
-and GitHub Pages. Cloudflare needs two secrets in the repository:
-`CLOUDFLARE_API_TOKEN`, made from Cloudflare's "Edit Cloudflare Workers" template,
-and `CLOUDFLARE_ACCOUNT_ID`. To deploy there by hand, run `npx wrangler deploy`,
-which builds the site with `build.sh` first.
-
 Other useful commands:
 
 ```sh
@@ -107,24 +98,3 @@ nix build .#mgba     # just one core
 nix flake check      # run the tests, including tests/ in headless Chromium
 nix develop          # a shell with emscripten, node and python
 ```
-
-The browser tests (`tests/browser.mjs`) serve the built site at
-`/gametime-player/`, load it in headless Chromium from nixpkgs (software WebGL,
-no display needed), and play test programs from `tests/roms.mjs` on every core,
-plus a fake core for the menus, saves and errors. With the overlays submodule
-checked out (`nix flake check '.?submodules=1'`) they test the touch overlay too.
-To run them by hand against a build:
-
-```sh
-nix build '.?submodules=1#site'
-tests/fixtures.sh /tmp/fixtures
-node tests/browser.mjs result /tmp/fixtures path/to/chrome-headless-shell [name filter]
-```
-
-The N64 and arcade tests use two files `fixtures.sh` can't make, which the
-flake downloads (see `downloadedFixtures` in `flake.nix`); copy them into the
-fixtures folder as `cube.z64` and `gridlee.zip` to run those tests by hand.
-
-`bench.html` times each core (open it while `nix run .#serve` is running).
-`nix build .#gambatte-asmjs` builds Gambatte as plain JavaScript instead of
-WebAssembly, for comparison.
