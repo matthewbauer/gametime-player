@@ -1,7 +1,6 @@
 {
   "id": "./",
-  "name": "gametime-player",
-  "short_name": "gametime",
+  "name": "gpemu",
   "description": "Drop a ROM to play. Browser emulator for SNES, NES, N64, Game Boy, GBA, Genesis and more.",
   "start_url": "./",
   "scope": "./",
