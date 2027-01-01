@@ -555,8 +555,9 @@ tests.push({
     check('empty file: says so', /file is empty/.test($('error-message').textContent))
     $('try-another').click(); await sleep(100)
     st.reject = true
-    drop(new Uint8Array([1, 2, 3]), 'game.fake'); await sleep(800)
-    check('rejected game: own message, no canvas', /turned that game down/.test($('error-message').textContent) && !vis('clear-save') && !document.querySelector('canvas'))
+    drop(new Uint8Array([1, 2, 3]), 'game.fake')
+    for (let i = 0; i < 100 && !vis('error'); i++) await sleep(100)
+    check('rejected game: own message, no canvas', /rejected that game/.test($('error-message').textContent) && !vis('clear-save') && !document.querySelector('canvas'))
     st.reject = false
     $('try-another').click(); await sleep(100)
 
