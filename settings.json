@@ -71,10 +71,6 @@
       "url": "https://github.com/gbdev/database/blob/85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/libbet/libbet.gb"
     },
     {
-      "title": "Shock Lobster",
-      "url": "https://github.com/gbdev/database/blob/85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/shock-lobster/shocklobster.gb"
-    },
-    {
       "title": "µCity",
       "url": "https://github.com/gbdev/database/blob/85f81ef3ab6f5a66ccf4ec2c6457b48026363ef0/entries/ucity/ucity.gbc"
     },
@@ -85,8 +81,32 @@
     {
       "title": "Varooom 3D",
       "url": "https://github.com/gbadev-org/games/blob/5959586dbc2faf0e4e60351bc5761242ebccae2d/entries/varooom3d/varooom-3d.gba"
+    },
+    {
+      "title": "Super Boss Gaiden",
+      "url": "https://github.com/retrobrews/snes-games/blob/2329cb432b4cad13aa6a9d2ad0699c771780b378/superbossgaiden.sfc"
+    },
+    {
+      "title": "Miniplanets",
+      "url": "https://github.com/sikthehedgehog/miniplanets/blob/0ac9c395289cc5d0837c96d45e61a27300e8eebc/Miniplanets%20REMIX%20Ver%20(REV04).bin",
+      "type": "md"
+    },
+    {
+      "title": "Dragon's Castle",
+      "url": "https://github.com/sikthehedgehog/dragon/blob/72ef51b648ee1e5bd1a7e9c6731b95f16cce7f28/witch.bin",
+      "type": "md"
+    },
+    {
+      "title": "Tuxemon",
+      "url": "https://github.com/junkatana/tuxemon-md-port/blob/4cbb9a4b67e1b768414dbd8f6ac6e3c2c6b51819/tuxemon.bin",
+      "type": "md"
+    },
+    {
+      "title": "Lunar Assault 64",
+      "url": "https://github.com/danbolt/LunarAssault64/blob/989889e3ffe586713193739d32b0a2b50060190d/release/lunar_assault_64_1_1_NTSC.n64"
     }
   ],
+
   "controllers": {
     "snes9x": [
       {

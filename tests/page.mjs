@@ -418,13 +418,13 @@ tests.push({
     log['and going back clears the link'] = location.hash === '' && vis('draghint')
 
     const settings = await realFetch('settings.json').then((response) => response.json())
-    log['the free games are pinned and playable'] = settings.freeGames.every(({ title, url }) =>
+    log['the free games are pinned and playable'] = settings.freeGames.every(({ title, url, type }) =>
       /^https:\/\/github\.com\/[\w-]+\/[\w-]+\/blob\/[0-9a-f]{40}\//.test(url) &&
-      settings.extensions[url.split('.').pop()] && !title.includes('#'))
+      settings.extensions[type || url.split('.').pop()] && !title.includes('#'))
     const offered = settings.freeGames.find(({ title }) => title === $('demo').textContent)
-    log['one is offered'] = offered && $('demo').getAttribute('href') === '#' + offered.url + '#' + encodeURIComponent(offered.title)
+    log['one is offered'] = offered && $('demo').getAttribute('href') === '#' + offered.url + '#' + encodeURIComponent(offered.title + (offered.type ? '.' + offered.type : ''))
     const seen = new Set()
-    for (let i = 0; i < 60; i++) { $('try-another').click(); seen.add($('demo').textContent) }
+    for (let i = 0; i < 120; i++) { $('try-another').click(); seen.add($('demo').textContent) }
     log['all of them turn up'] = seen.size === settings.freeGames.length
     // jsDelivr is down in this test.
     $('demo').setAttribute('href', '#https://github.com/some/games/blob/1234/a/b.fake#Nice%20Title')
@@ -438,6 +438,26 @@ tests.push({
     log['without opening the file picker'] = !pickerOpened
     location.hash = '#https://example.com/other.fake'; await sleep(300)
     log['a link while playing is ignored'] = fetched.length === 2
+    $('eject').click(); $('confirm-yes').click(); await sleep(500)
+    location.hash = '#https://example.com/game.bin#Some%20Game.fake'; await sleep(1200)
+    log['a title can say what kind of game it is'] = document.querySelectorAll('canvas').length === 1 && !vis('error')
+    return log
+  }
+})
+
+tests.push({
+  name: "a link's title beats the ROM's (snes9x)",
+  async run () {
+    await ready()
+    const rom = await fixture('test.sfc') // TEST SNES
+    const realFetch = window.fetch
+    window.fetch = (url, ...rest) => /^https:/.test(url) ? Promise.resolve(new Response(rom)) : realFetch(url, ...rest)
+    const title = async () => { await started(); key('keydown', 'Escape', 27); await sleep(300); return $('game-title').textContent }
+    location.hash = '#https://example.com/a.sfc#Better%20Name'; await sleep(100)
+    const log = { 'with one': await title() === 'Better Name' }
+    $('eject').click(); $('confirm-yes').click(); await sleep(500)
+    location.hash = '#https://example.com/a.sfc'; await sleep(100)
+    log['without'] = await title() === 'TEST SNES'
     return log
   }
 })

@@ -57,6 +57,9 @@ second `#` if you like:
 
     https://matthewbauer.us/gametime-player/#https://example.com/game.gb#My%20Game
 
+If the file's name doesn't say what kind of game it is, add that to the title:
+`#https://example.com/game.bin#My%20Game.md` is a Genesis game.
+
 A link to a file on GitHub works as it is. Any other site has to let other pages
 fetch from it (CORS).
 

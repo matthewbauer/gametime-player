@@ -238,12 +238,15 @@ function download (data, filename) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000)
 }
 
+let linkedTitle = null // a title a link gave, which beats the one in the ROM
+
 async function play (rom, extension, title) {
   const name = coreFor(extension)
   const md5 = SparkMD5.ArrayBuffer.hash(rom)
   lastGame = { rom, extension, md5, title }
   const headerTitle = romTitle(name, new Uint8Array(rom))
-  $('loading-title').textContent = tidyTitle(headerTitle || title)
+  const shownTitle = tidyTitle((title !== linkedTitle && headerTitle) || title)
+  $('loading-title').textContent = shownTitle
   const overlayPath = settings.overlays[name]
   const [createCore, snapshot, battery, layouts] = await Promise.all([
     import(`./vendor/cores/${name}.js`).then((module) => module.default, function (e) {
@@ -296,7 +299,7 @@ async function play (rom, extension, title) {
     canvas,
     md5,
     name,
-    title: tidyTitle(headerTitle || title), // what the menu shows
+    title: shownTitle, // in the menu
     player,
     coreVersion: player.core.systemInfo().version.trim(),
     battery: player.readBattery(),
@@ -531,9 +534,9 @@ function offerFreeGame () {
   const link = $('demo')
   const others = settings.freeGames.filter(({ title }) => title !== link.textContent)
   if (!others.length) return
-  const { title, url } = others[Math.floor(Math.random() * others.length)]
+  const { title, url, type } = others[Math.floor(Math.random() * others.length)]
   link.textContent = title
-  link.href = '#' + url + '#' + encodeURIComponent(title)
+  link.href = '#' + url + '#' + encodeURIComponent(type ? title + '.' + type : title)
 }
 
 offerFreeGame()
@@ -542,7 +545,13 @@ function loadFromHash () {
   const [url, title] = location.hash.slice(1).split('#')
   if (!/^https?:\/\//.test(url)) return false
   const filename = decode(url.split('?')[0].split('/').pop())
-  loadFromUrl(url, title ? decode(title) + '.' + getExtension(filename) : filename)
+  // The title can end in the kind of game it is, for files that don't say
+  // (.bin): #https://example.com/game.bin#My%20Game.md
+  const name = title && decode(title)
+  const typed = name && settings.extensions[getExtension(name)]
+  const file = !name ? filename : typed ? name : name + '.' + getExtension(filename)
+  linkedTitle = name ? titleOf(file) : null
+  loadFromUrl(url, file)
   return true
 }
 
