@@ -485,7 +485,7 @@ tests.push({
     location.hash = '#nothing'; await sleep(200)
     log['other hashes do nothing'] = vis('draghint') && fetched.length === 0
     location.hash = '#https://example.com/missing.fake'; await sleep(500)
-    log['Enter would try another game'] = document.activeElement === $('try-another')
+    log['Enter would try another game'] = document.activeElement === $('try-another') && $('try-another').matches(':focus-visible')
     log['a game that cannot be fetched says so'] = vis('error') && /Couldn't reach example.com/.test($('error-message').textContent)
     const says = async (hash) => {
       $('try-another').click(); await sleep(100)
@@ -784,6 +784,7 @@ tests.push({
     log['the picture is scaled up without blurring'] = getComputedStyle(document.querySelector('canvas')).imageRendering === 'pixelated'
     log['title is the file name'] = $('game-title').textContent === 'Some Game (USA)'
     log['resume focused'] = document.activeElement === $('resume')
+    log['and looks it'] = $('resume').matches(':focus-visible')
     log['delete option shown once there is a save'] = vis('delete-save')
     const went = ['Down', 'Left', 'Up', 'Up', 'Right', 'Right', 'Down', 'Down', 'Left', 'Up'].map((way) => {
       key('keydown', 'Arrow' + way, 0)
@@ -1110,6 +1111,20 @@ for (const [file, core] of Object.entries(coreFixtures)) {
     }
   })
 }
+
+tests.push({
+  name: 'a game with nothing to save (gw)',
+  async run () {
+    await ready()
+    drop(await fixture('test.mgw'), 'test.mgw'); await started()
+    $('menu-button').click(); await sleep(300)
+    $('save').click(); await sleep(100)
+    const log = { 'download save says so': /can't be saved/.test($('toast').textContent) && menuOpen() && !vis('error') }
+    $('resume').click(); await sleep(300)
+    log['and the game carries on'] = !menuOpen() && await shows([255, 0, 0])
+    return log
+  }
+})
 
 tests.push({
   name: 'in-game saves survive (gambatte)',

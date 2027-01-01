@@ -106,6 +106,13 @@ class Problem extends Error {}
 // core rejected it.
 class SnapshotUnusable extends Error {}
 
+// Focuses a button and shows it, so it's clear what Enter does. Browsers wouldn't
+// after a click. Phones have no Enter, unless there's a keyboard.
+function select (button) {
+  const phone = matchMedia('(hover: none) and (pointer: coarse)').matches && !document.body.classList.contains('has-keys')
+  button.focus({ preventScroll: true, focusVisible: !phone })
+}
+
 function showError (message, { restart = false, retry = false } = {}) {
   hide(loading)
   hide(draghint)
@@ -117,7 +124,7 @@ function showError (message, { restart = false, retry = false } = {}) {
   $('retry').classList.toggle('hidden', !retry)
   show(errorScreen)
   $('try-another').textContent = goesBack ? 'go back' : 'try another game'
-  $(retry ? 'retry' : 'try-another').focus({ focusVisible: true }) // for Enter
+  select($(retry ? 'retry' : 'try-another'))
   // Restarting from the in-game save means setting the snapshot aside, so only
   // offer it when there is one.
   if (restart && lastGame) {
@@ -1073,7 +1080,7 @@ function openMenu (navigating) {
   hide($('delete-save'))
   show(menu)
   fitControls()
-  $('resume').focus({ preventScroll: true })
+  select($('resume'))
   // The snapshot written just above may be the game's first save, so check
   // once it's stored.
   const { md5 } = game
@@ -1310,13 +1317,13 @@ function ask (from, question, detail, answer, destructive, action) {
   $('confirm-yes').classList.toggle('destructive', destructive)
   $('options').classList.add('behind')
   show($('confirm'))
-  $('confirm-no').focus({ preventScroll: true })
+  select($('confirm-no'))
 }
 
 $('confirm-no').addEventListener('click', function () {
   hide($('confirm'))
   $('options').classList.remove('behind')
-  askedFrom.focus({ preventScroll: true })
+  select(askedFrom)
 })
 
 $('confirm-yes').addEventListener('click', () => confirmed())
@@ -1354,8 +1361,13 @@ function downloadState () {
 $('save').addEventListener('click', function () {
   const { sram } = game.player.readBattery()
   if (!hasBattery(sram)) {
-    downloadState()
-    toast('Downloaded a save state.')
+    try {
+      downloadState()
+      toast('Downloaded a save state.')
+    } catch (e) { // Game & Watch has none
+      console.error(e)
+      toast("This game can't be saved.")
+    }
     return
   }
   // Other emulators look for a save named like the ROM.

@@ -323,6 +323,15 @@ canvas {
   margin-top: 1em;
 }
 
+/* The one Enter presses. */
+.error button:focus-visible {
+  background: #ddd;
+  border-color: #ddd;
+  color: #111;
+  outline: 2px solid #888;
+  outline-offset: 3px;
+}
+
 .menu {
   background: rgba(0, 0, 0, .75);
   overflow-y: auto; /* with the controls open, it can be taller than a phone on its side */
@@ -415,6 +424,13 @@ canvas {
   color: #fff;
   text-decoration: underline;
   text-underline-offset: .25em;
+}
+
+.text:focus-visible, .menu.navigating .text:focus {
+  padding: .25em 1em;
+  border-radius: 999px;
+  outline: 2px solid #888;
+  text-decoration: none;
 }
 
 /* The menu: resume in the middle of a grid, and around it an icon over a word for
