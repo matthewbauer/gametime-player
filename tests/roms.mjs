@@ -1,6 +1,6 @@
 // Tiny test programs, one per system: just enough header for each core to
-// accept the file, and code that loops forever. Used by the browser tests and
-// bench.html. Each function returns the bytes.
+// accept the file, and code that loops forever. Used by the browser tests.
+// Each function returns the bytes.
 
 function bytes (size) {
   const rom = new Uint8Array(size)
