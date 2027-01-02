@@ -566,7 +566,11 @@ function load (file) {
 // Where to fetch a game from, best first. GitHub's own pages don't let other
 // sites fetch files, but jsDelivr and GitHub's raw file server do. jsDelivr is
 // made for this, but turns some files down (from big repositories, for one).
+// archive.org's downloads can come from a mirror that doesn't let other sites
+// fetch files. Its /cors/ addresses don't.
 function sourcesOf (url) {
+  const archived = url.match(/^https?:\/\/(?:www\.)?archive\.org\/download\/(.+)/)
+  if (archived) return [`https://archive.org/cors/${archived[1]}`, url]
   const file = url.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/(?:blob|raw)\/([^/]+)\/([^?]+)/)
   if (!file) return [url]
   const [, repo, version, path] = file
@@ -607,6 +611,7 @@ async function whyNot ({ source, status }) {
   if (protocol === 'http:' && location.protocol === 'https:') return 'That link starts with http://, which browsers block here. Try it with https://.'
   // A request whose answer we don't get to see works even where CORS doesn't.
   const reached = await fetch(source, { mode: 'no-cors', method: 'HEAD' }).then(() => true, () => false)
+  if (reached && /(^|\.)archive\.org$/.test(host)) return `${host} is having trouble sending that file. Try again later.`
   return reached
     ? `${host} doesn't let other sites load its files (CORS). Download the game yourself, then open it here.`
     : `Couldn't reach ${host}. Check the link and your connection.`

@@ -765,6 +765,38 @@ tests.push({
 })
 
 tests.push({
+  name: 'games on archive.org (fake core)',
+  async run () {
+    await ready()
+    globalThis.__fake = { runs: 0, resets: 0, format: '1555' }
+    let asked = []
+    let broken = []
+    const realFetch = window.fetch
+    window.fetch = (url, ...rest) => {
+      if (!/^https:/.test(url)) return realFetch(url, ...rest)
+      if (rest[0]?.mode === 'no-cors') return Promise.resolve(new Response(''))
+      asked.push(url)
+      return broken.some((start) => url.startsWith(start)) ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(new Response(new Uint8Array([1, 2, 3])))
+    }
+    const log = {}
+    const open = async () => { asked = []; location.hash = '#https://archive.org/download/games/All.7z/A%2FA%20%26%20B.fake'; await sleep(1200) }
+    const leave = async () => { key('keydown', 'Escape', 27); await sleep(300); $('eject').click(); $('confirm-yes').click(); await sleep(500) }
+
+    await open()
+    log['come from where other sites can fetch them'] = await running() && asked.join() === 'https://archive.org/cors/games/All.7z/A%2FA%20%26%20B.fake'
+    await leave()
+    broken = ['https://archive.org/cors/']
+    await open()
+    log['or else from the link itself'] = await running() && asked.length === 2 && asked[1] === 'https://archive.org/download/games/All.7z/A%2FA%20%26%20B.fake'
+    await leave()
+    broken = ['https://archive.org/']
+    await open()
+    log['if neither works, it does not blame CORS'] = vis('error') && /archive.org is having trouble/.test($('error-message').textContent)
+    return log
+  }
+})
+
+tests.push({
   name: 'a link that goes back (gambatte)',
   hash: (origin) => `#${origin}/fixtures/test.gb%23%23back`, // as some apps change it
   async run () {
