@@ -1202,9 +1202,10 @@ window.addEventListener('resize', function () {
   if (menuOpen()) fitControls()
 })
 
-// The buttons you can move between in whichever part of the menu is showing.
+// The buttons you can move between on the error screen, or in whichever part of
+// the menu is showing.
 function menuButtons () {
-  const part = hidden($('confirm')) ? $('options') : $('confirm')
+  const part = !hidden(errorScreen) ? errorScreen : hidden($('confirm')) ? $('options') : $('confirm')
   return [...part.querySelectorAll('button')].filter((button) => button.offsetParent !== null && !button.disabled)
 }
 
@@ -1295,6 +1296,7 @@ window.addEventListener('keydown', function (event) {
 // A chooses and B goes back.
 const PAD = { A: 0, B: 1, SELECT: 8, START: 9, LEFT_STICK: 10, RIGHT_STICK: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15, HOME: 16 }
 let comboSince = null
+let hadFailed = false // whether the error screen was up when last checked
 
 function readPads () {
   const down = {}
@@ -1312,15 +1314,27 @@ function readPads () {
 function pollPads (now) {
   requestAnimationFrame(pollPads)
   const starting = !hidden(draghint)
-  const down = starting || (game && playing()) ? readPads() : {}
-  const before = padsBefore
+  const failed = !hidden(errorScreen)
+  const down = starting || failed || playing() ? readPads() : {}
+  // The A that picked the game may still be down when it turns out not to load.
+  const before = failed && !hadFailed ? down : padsBefore
+  hadFailed = failed
   const pressed = (button) => down[button] && !before[button]
   padsBefore = down
   if (starting) {
     for (const button in down) if (pressed(button)) countPress()
     return
   }
-  if (!game || !playing()) return
+  if (failed) {
+    const buttons = menuButtons()
+    const at = buttons.indexOf(document.activeElement)
+    if (pressed(PAD.UP) || pressed(PAD.LEFT)) buttons[at - 1]?.focus({ focusVisible: true })
+    if (pressed(PAD.DOWN) || pressed(PAD.RIGHT)) buttons[at + 1]?.focus({ focusVisible: true })
+    if (pressed(PAD.A) && errorScreen.contains(document.activeElement)) document.activeElement.click()
+    if (pressed(PAD.B)) $('try-another').click()
+    return
+  }
+  if (!playing()) return
   const menuPressed = pressed(PAD.HOME) || (!game.player.usesSticks && (pressed(PAD.LEFT_STICK) || pressed(PAD.RIGHT_STICK)))
   if (menuOpen()) {
     if (pressed(PAD.UP)) moveFocus(0, -1)

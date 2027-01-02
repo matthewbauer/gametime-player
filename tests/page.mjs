@@ -1080,6 +1080,30 @@ tests.push({
   }
 })
 
+tests.push({
+  name: 'the error screen with a gamepad',
+  async run () {
+    await ready()
+    const { press, tap } = gamepad()
+    const log = {}
+    press(0, true)
+    drop(new Uint8Array([9]), 'g.gone'); await sleep(1500)
+    log['a button still held from before does nothing'] = vis('error') && document.activeElement === $('retry')
+    press(0, false); await frames()
+    await tap(13)
+    log['down moves to the next button'] = document.activeElement === $('try-another') && $('try-another').matches(':focus-visible')
+    await tap(12)
+    log['up moves back'] = document.activeElement === $('retry')
+    let retried = false
+    $('retry').addEventListener('click', () => { retried = true })
+    await tap(0); await sleep(1500)
+    log['A presses it'] = retried && vis('error')
+    await tap(1)
+    log['B goes to the start'] = vis('draghint') && !vis('error')
+    return log
+  }
+})
+
 // Every core, with its test program from tests/roms.mjs.
 const coreFixtures = {
   'test.gb': 'gambatte',
