@@ -378,15 +378,15 @@ tests.push({
     }
     const demo = $('demo')
     let offered = 0
-    const count = (event) => { offered++; event.preventDefault() }
-    demo.addEventListener('click', count)
+    const count = (event) => { offered++; event.preventDefault(); event.stopImmediatePropagation() } // so it doesn't play
+    demo.addEventListener('click', count, true)
     wiggle(11000); clock += 60000; wiggle(900)
     log['moving the mouse a while does nothing'] = offered === 0
     window.dispatchEvent(new MouseEvent('mousedown')); wiggle(11000)
     log['a click starts that over'] = offered === 0
     wiggle(2000)
     log['twelve seconds of it is enough'] = offered === 1
-    demo.removeEventListener('click', count)
+    demo.removeEventListener('click', count, true)
     key('keydown', '?', 191)
     for (let i = 0; i < 40 && getComputedStyle($('help-text')).opacity !== '1'; i++) await sleep(50)
     log['? shows the help'] = getComputedStyle($('help-text')).visibility === 'visible'
@@ -526,7 +526,9 @@ tests.push({
     // jsDelivr is down in this test.
     $('demo').setAttribute('href', '#https://github.com/some/games/blob/1234/a/b.fake#Nice%20Title')
     fetched.length = 0
+    const pages = history.length
     $('demo').click(); await sleep(1500)
+    log['the demo link adds nothing to go back through'] = history.length === pages
     key('keydown', 'Escape', 27); await sleep(200)
     log['the demo link plays'] = document.querySelectorAll('canvas').length === 1 && !vis('draghint') && !vis('error')
     log['a GitHub page is fetched from jsDelivr, or else the raw file'] = fetched.join(' ') === 'https://cdn.jsdelivr.net/gh/some/games@1234/a/b.fake https://raw.githubusercontent.com/some/games/1234/a/b.fake'
@@ -767,16 +769,35 @@ tests.push({
   hash: (origin) => `#${origin}/fixtures/test.gb%23%23back`, // as some apps change it
   async run () {
     const log = { 'plays': await started() }
-    let went = 0
-    history.back = () => { went++ }
+    const went = []
+    history.go = (steps) => { went.push(steps) }
+    location.hash = '#changed'; await sleep(100)
+    location.hash = '#again'; await sleep(100)
     key('keydown', 'Escape', 27); await sleep(300)
     log['the menu says so'] = $('eject').textContent === 'go back'
     $('eject').click(); $('confirm-yes').click(); await sleep(500)
-    log['leaving goes back'] = went === 1
+    log['leaving goes back, past changes to the link'] = went.join() === '-3'
     log['and the game is gone'] = !document.querySelector('canvas')
     for (let i = 0; i < 50 && !vis('draghint'); i++) await sleep(100)
     log['or to the start, if that went nowhere'] = vis('draghint') && !vis('loading') && location.hash === ''
     return log
+  }
+})
+
+tests.push({
+  name: 'a link that goes back to another page on the same site (gambatte)',
+  hash: (origin) => `#${origin}/fixtures/test.gb##back`,
+  async run () {
+    await started()
+    const went = []
+    history.go = (steps) => { went.push(steps) }
+    const here = location.href
+    history.pushState(null, '', '/games/')
+    history.pushState(null, '', here) // as if that page linked here
+    location.hash = '#changed'; await sleep(100)
+    key('keydown', 'Escape', 27); await sleep(300)
+    $('eject').click(); $('confirm-yes').click(); await sleep(500)
+    return { 'goes to that one': went.join() === '-2' }
   }
 })
 
@@ -1034,7 +1055,7 @@ tests.push({
     const cache = await caches.open('gametime-player')
     for (let i = 0; i < 50 && !await cache.match('vendor/cores/gambatte.wasm'); i++) await sleep(100)
     log['the game is not kept'] = Boolean(await cache.match('vendor/cores/gambatte.wasm')) && !await cache.match(url)
-    history.back = () => {}
+    history.go = () => {}
     key('keydown', 'Escape', 27); await sleep(300)
     log['and it goes back too'] = $('eject').textContent === 'go back'
     $('eject').click(); $('confirm-yes').click(); await sleep(500)

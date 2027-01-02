@@ -1574,6 +1574,19 @@ $('eject').addEventListener('click', function () {
   ask(this, question, kept, answer, false, () => save(true).then(leave))
 })
 
+// How far back the last page that isn't gpemu is, past any changes to the # since,
+// or 0 if there isn't one. Pages can only see the history of their own site, so
+// anything before that is another one. (A page in another folder isn't gpemu.)
+function stepsBack () {
+  if (!window.navigation) return history.length > 1 ? 1 : 0 // older browsers
+  const folder = (url) => new URL('.', url).href
+  const entries = window.navigation.entries()
+  const at = window.navigation.currentEntry.index
+  const other = entries.slice(0, at).findLastIndex(({ url }) => !url || folder(url) !== folder(location.href))
+  if (other !== -1) return at - other
+  return history.length > entries.length ? at + 1 : 0
+}
+
 function leave () {
   if (!goesBack) return toStart()
   if (document.fullscreenElement) document.exitFullscreen().catch(console.error)
@@ -1584,8 +1597,9 @@ function leave () {
   // Going back keeps the other page's place. A link that opened a new tab has
   // nothing to go back to, but closing the tab shows the page again. If that isn't
   // allowed, there's the address it came from (often just the site).
-  if (history.length > 1) {
-    history.back()
+  const steps = stepsBack()
+  if (steps) {
+    history.go(-steps)
   } else {
     window.close()
     if (window.closed) return
@@ -1658,6 +1672,13 @@ window.addEventListener('appinstalled', () => hide($('install-offer')))
 for (const id of ['about', 'sources', 'help', 'help-text', 'demo']) {
   $(id).addEventListener('click', (event) => event.stopPropagation())
 }
+
+// Going back from the free game shouldn't take an extra step.
+$('demo').addEventListener('click', function (event) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey) return // opens elsewhere
+  event.preventDefault()
+  location.replace(this.href)
+})
 
 // Enter opens the file picker too. And anyone just hitting keys, or a gamepad's
 // buttons, to see what happens gets the free game after ten.
